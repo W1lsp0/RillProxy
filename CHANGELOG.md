@@ -1,3 +1,8 @@
+# RillProxy v0.3.3
+
+- 修复 Mihomo 在 enhance 模式下无法为热点客户端转发 IPv4 TCP 和 UDP 的问题。手机本机的 TCP 继续使用 REDIRECT。
+- 保留 Android 的热点网关 DNS 服务，避免把客户端请求重定向至未监听的局域网端口。
+
 # RillProxy v0.3.2
 
 - 增加 Wi-Fi 热点开关，支持读取系统状态，切换时保留代理和 USB 共享。

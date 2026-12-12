@@ -108,7 +108,13 @@ for list in whitelist blacklist; do
   "$ctl" start
   grep -q '^ip6tables .* -A LOCAL_IP_V6 -d 2001:db8::2/64 -j ACCEPT' "$TRACE"
   grep -q '^iptables .*RILLPROXY_LOCAL .*tcp .*REDIRECT' "$TRACE"
-  if grep -q '^iptables .*tcp .*TPROXY' "$TRACE"; then exit 1; fi
+  # Hotspot clients must reach loopback-only Mihomo without redirecting
+  # the gateway's DNS to an unbound address or rewriting TCP twice.
+  if grep -Eq '^iptables .*tcp -i lo .*TPROXY|^iptables .*EXTERNAL .*udp --dport 53 .*REDIRECT|^iptables .*EXTERNAL .*tcp -i wlan[+] .*REDIRECT' "$TRACE"; then exit 1; fi
+  for proto in tcp udp; do
+    grep -Fq "RILLPROXY_EXTERNAL -p $proto -i wlan+ -j TPROXY --on-ip 127.0.0.1 --on-port 9898" "$TRACE"
+  done
+  grep -q '^iptables .*RILLPROXY_LOCAL -p udp --dport 53 -j REDIRECT' "$TRACE"
   grep -q '^ip6tables .*RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY --on-ip ::1 --on-port 9898' "$TRACE"
   grep -q '^ip6tables .*RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY --on-ip ::1 --on-port 9898' "$TRACE"
   if [ "$list" = whitelist ]; then
