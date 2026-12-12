@@ -70,14 +70,26 @@ fn failed_rules_roll_back_new_core() {
     assert_eq!(s.0.pid().unwrap(), None);
 }
 #[test]
+fn failed_address_refresh_rolls_back_start() {
+    let s = Sandbox::new();
+    s.script("ctr.utils", "exit 1");
+    assert!(s.0.start().is_err());
+    assert_eq!(s.calls(), "start\nenable\nprofile\ndisable\nstop\n");
+    assert_eq!(s.0.pid().unwrap(), None);
+}
+#[test]
 fn repeated_start_reuses_core() {
     let s = Sandbox::new();
+    s.script("ctr.utils", r#"printf 'clash\0tun\0true\0'"#);
     s.0.start().unwrap();
     let pid = s.0.pid().unwrap().unwrap();
     s.0.start().unwrap();
     assert_eq!(s.0.pid().unwrap(), Some(pid));
     s.0.stop().unwrap();
-    assert_eq!(s.calls(), "start\nenable\nenable\ndisable\nstop\n");
+    assert_eq!(
+        s.calls(),
+        "start\nenable\nprofile\nenable\nprofile\ndisable\nstop\n"
+    );
 }
 #[test]
 fn foreign_pid_is_never_signalled() {

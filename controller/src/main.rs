@@ -115,7 +115,12 @@ impl Controller {
         if self.pid()?.is_none() {
             return Err("Core did not start".into());
         }
-        if let Err(err) = self.run("rillproxy.iptables", "enable") {
+        // Enabling rules recreates empty local-address chains. Populate them
+        // even if no subsequent network change fires the address watcher.
+        if let Err(err) = self
+            .run("rillproxy.iptables", "enable")
+            .and_then(|_| self.refresh_addresses())
+        {
             self.run("rillproxy.iptables", "disable")?;
             if started {
                 self.run("rillproxy.service", "stop")?;

@@ -24,7 +24,7 @@ cat > mocks/stub <<'EOF'
 case "${0##*/}" in
   busybox) if [ "$1" = ifconfig ]; then echo "meta tun0"; else exec "$BB" "$@"; fi ;;
   getprop) echo 31 ;;
-  ip) case "$*" in "-4 addr show") echo " inet 192.0.2.1/24" ;; esac ;;
+  ip) case "$*" in "-4 addr show") echo " inet 192.0.2.1/24" ;; "-6 addr show") echo " inet6 2001:db8::2/64" ;; esac ;;
   iptables|ip6tables|sysctl)
     echo "${0##*/} $*" >> "$TRACE"
     if [ "${FAIL_RULE:-}" = true ]; then
@@ -106,6 +106,7 @@ for list in whitelist blacklist; do
   : > "$TRACE"
   echo "$child" > rillproxy/run/rillproxy.pid
   "$ctl" start
+  grep -q '^ip6tables .* -A LOCAL_IP_V6 -d 2001:db8::2/64 -j ACCEPT' "$TRACE"
   grep -q '^iptables .*RILLPROXY_LOCAL .*tcp .*REDIRECT' "$TRACE"
   if grep -q '^iptables .*tcp .*TPROXY' "$TRACE"; then exit 1; fi
   grep -q '^ip6tables .*RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY --on-ip ::1 --on-port 9898' "$TRACE"
