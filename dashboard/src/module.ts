@@ -12,7 +12,7 @@ let seq = 0;
 export async function run(command: string): Promise<string> {
   if (!bridge?.exec) throw Error("请在模块管理器中使用");
   if (
-    !/^(profile|options|apps|start|stop|restart|apply [0-9a-f]+|filter (?:white|black)list(?: [a-zA-Z0-9_.:]+)*)$/.test(
+    !/^(profile|options|apps|hotspot (?:status|on|off)|start|stop|restart|apply [0-9a-f]+|filter (?:white|black)list(?: [a-zA-Z0-9_.:]+)*)$/.test(
       command,
     )
   )
@@ -28,7 +28,7 @@ export async function run(command: string): Promise<string> {
         clear();
         reject(Error("操作超时，请重新打开模块检查状态"));
       },
-      command === "profile" ? 6000 : 90000,
+      command === "profile" ? 6000 : command.startsWith("hotspot ") ? 25000 : 90000,
     );
     Reflect.set(window, callback, (code: number, out: string, err: string) => {
       clear();

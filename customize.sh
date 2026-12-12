@@ -45,6 +45,7 @@ ui_print "— Installing RillProxy for Magisk/KernelSU/APatch"
 unzip -o "$ZIPFILE" -x 'META-INF/*' -x 'webroot/*' -d "$MODPATH" >&2
 [ -s "$MODPATH/payload/$ARCH" ] || abort "Missing RillProxy controller for $ARCH"
 mv "$MODPATH/payload/$ARCH" "$MODPATH/rillproxy/scripts/rillproxy.control" || abort "Controller installation failed"
+mv "$MODPATH/payload/hotspot.dex" "$MODPATH/rillproxy/hotspot.dex" || abort "Hotspot helper missing"
 rm -rf "$MODPATH/payload"
 if [ -d "/data/adb/rillproxy" ]; then
   ui_print "— Backup existing rillproxy data"
@@ -74,6 +75,7 @@ unzip -j -o "$ZIPFILE" 'rillproxyctl' -d "$MODPATH/system/bin" >&2
 ui_print "— Setting permissions..."
 set_perm_recursive $MODPATH 0 0 0755 0644
 set_perm_recursive /data/adb/rillproxy/ 0 3005 0755 0644
+set_perm /data/adb/rillproxy/hotspot.dex 0 0 0444
 set_perm_recursive /data/adb/rillproxy/scripts/ 0 3005 0755 0700
 set_perm ${service_dir}/rillproxy_service.sh 0 0 0755
 set_perm $MODPATH/uninstall.sh 0 0 0755

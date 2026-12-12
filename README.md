@@ -1,11 +1,12 @@
 # RillProxy
 
-RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.1**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.2**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
 ## 在模块中使用 Zashboard
 
 打开 KernelSU 中的 RillProxy 即进入代理页。面板资源随模块安装，默认连接当前核心的本机控制端口。配置文件若设置了 API 密钥，请在面板的后端设置中填写。
 
+- 点击顶部 **热点** 可以开启或关闭手机 Wi-Fi 网络共享。沿用系统设置的名称和密码，与代理服务独立。需要 Android 11 或更高版本及系统网络共享权限，部分厂商可能限制此功能。
 - 在代理页切换策略、节点和代理模式，测速或更新代理提供者。
 - 在概览、连接、日志、规则和设置页使用 Zashboard 原生工具。
 - 点击顶部的 **RillProxy 或当前配置名**，可切换核心和文件，调整端口、IPv6、Wi-Fi 策略、更新任务与应用分流。保存时会重启正在运行的服务。
@@ -34,7 +35,7 @@ Mihomo（clash）和 sing-box 支持 redirect、tproxy、mixed、enhance、tun�
 
 ## 构建与测试
 
-Linux x86_64 环境需要 Rust 1.89+、Android NDK、Node.js 24、pnpm 11、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
+Linux x86_64 环境需要 JDK 17+、curl、Rust 1.89+、Android NDK、Node.js 24、pnpm 11、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android

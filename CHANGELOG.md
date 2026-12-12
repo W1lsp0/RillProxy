@@ -1,3 +1,8 @@
+# RillProxy v0.3.2
+
+- 增加 Wi-Fi 热点开关，支持读取系统状态，切换时保留代理和 USB 共享。
+- 代理服务停止时也可以从服务配置页管理热点。
+
 # RillProxy v0.3.1
 
 - 修复 enhance 模式下 IPv6 TCP 绕过透明代理的问题。IPv4 TCP 继续使用 REDIRECT，IPv6 TCP 和 UDP 使用 TPROXY。

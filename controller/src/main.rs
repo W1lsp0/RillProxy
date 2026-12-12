@@ -142,6 +142,25 @@ impl Controller {
         Err("RillProxy busy".into())
     }
 
+    fn hotspot(&self, args: &[String]) -> Result<()> {
+        let [action] = args else {
+            return Err("缺少热点操作".into());
+        };
+        if !matches!(action.as_str(), "status" | "on" | "off") {
+            return Err("无效的热点操作".into());
+        }
+        let result = Command::new("/system/bin/app_process")
+            .env("CLASSPATH", self.path("hotspot.dex"))
+            .args(["/system/bin", "Hotspot", action])
+            .output()?;
+        let state = std::str::from_utf8(&result.stdout)?.trim();
+        if !result.status.success() || !matches!(state, "on" | "off" | "changing") {
+            return Err("热点操作失败，请检查系统热点设置和网络共享权限".into());
+        }
+        println!("{state}");
+        Ok(())
+    }
+
     fn dispatch(&self, args: &[String]) -> Result<()> {
         let cmd = args.first().map(String::as_str).unwrap_or_default();
         fs::create_dir_all(self.path("run"))?;
@@ -155,6 +174,7 @@ impl Controller {
             "uids" => return self.write_uids(Path::new("/data/system/packages.list")),
             "apps" => return self.apps(),
             "profile" => return self.profile(),
+            "hotspot" => return self.hotspot(&args[1..]),
             "options" => return self.options(),
             "panel" => return self.panel(&preferences::payload(args)?),
             _ => (),

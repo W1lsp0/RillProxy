@@ -9,6 +9,8 @@ import {
 import { encode, localProfile, run } from "./module";
 import { backendProbe } from "./assembly/version";
 
+import HotspotControl from "./HotspotControl.vue";
+const hotspot = ref<InstanceType<typeof HotspotControl>>();
 const profile = localProfile!;
 const running = Number(profile.pid) > 0;
 const busy = ref(false),
@@ -162,6 +164,7 @@ async function execute(command: string) {
       </span>
       <ChevronDownIcon class="size-4 shrink-0" />
     </button>
+    <HotspotControl ref="hotspot" />
     <button
       class="btn btn-ghost btn-sm btn-square"
       aria-label="重启服务"
@@ -297,6 +300,9 @@ async function execute(command: string) {
               <option v-for="mode in modes" :key="mode">{{ mode }}</option>
             </select></label
           >
+          <button class="btn btn-sm btn-ghost w-full justify-between" @click="hotspot?.open()">
+            Wi-Fi 热点 <span class="text-base-content/60">管理</span>
+          </button>
           <label v-for="(label, key) in switches" :key="key"
             >{{ label
             }}<input

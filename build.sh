@@ -14,6 +14,7 @@ build_controller() {
 }
 
 mkdir -p payload
+./hotspot/build.sh
 build_controller aarch64-linux-android aarch64-linux-android arm64
 build_controller armv7-linux-androideabi armv7a-linux-androideabi arm
 build_controller x86_64-linux-android x86_64-linux-android x64
@@ -28,6 +29,6 @@ build_controller i686-linux-android i686-linux-android x86
 version=$(sed -n 's/^version=//p' module.prop)
 archive="rillproxy-$version.zip"
 rm -f "$archive"
-zip -qrX "$archive" META-INF rillproxy webroot payload/arm64 payload/arm payload/x64 payload/x86 \
+zip -qrX "$archive" META-INF rillproxy webroot payload/arm64 payload/arm payload/x64 payload/x86 payload/hotspot.dex \
   module.prop customize.sh rillproxy_service.sh action.sh rillproxyctl uninstall.sh LICENSE README.md
 unzip -tq "$archive"
