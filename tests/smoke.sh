@@ -26,7 +26,7 @@ case "${0##*/}" in
   getprop) echo 31 ;;
   ip) case "$*" in "-4 addr show") echo " inet 192.0.2.1/24" ;; esac ;;
   iptables|ip6tables|sysctl)
-    echo "$*" >> "$TRACE"
+    echo "${0##*/} $*" >> "$TRACE"
     if [ "${FAIL_RULE:-}" = true ]; then
       case "$*" in *"-I OUTPUT -j RILLPROXY_LOCAL"*) exit 1 ;; esac
     fi ;;
@@ -37,6 +37,27 @@ chmod +x mocks/stub
 for cmd in busybox getprop ip iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
 export PATH="$root/mocks:$PATH"
 "$ctl" profile | grep -q 'core=clash'
+# Check the actual service helper without launching the Android core.
+sed -n '/^prepare_clash_ipv6() {/,/^}/p' rillproxy/scripts/rillproxy.service > listener.sh
+"$shell" -e <<'LISTENER'
+. ./listener.sh
+rillproxy_run="$PWD/rillproxy/run"
+rillproxy_user_group="$(id -u):$(id -g)"
+network_mode=enhance
+tproxy_port=9898
+ipv6=true
+clash_config="$PWD/source.yaml"
+echo 'allow-lan: false' > "$clash_config"
+prepare_clash_ipv6
+grep -q "type: tproxy, listen: '::1', port: 9898, udp: true" "$clash_config"
+test "$(cat source.yaml)" = "allow-lan: false"
+test "$(stat -c %a "$clash_config")" = 600
+clash_config="$PWD/source.yaml"
+ipv6=false
+prepare_clash_ipv6
+test "$clash_config" = "$PWD/source.yaml"
+test ! -f "$rillproxy_run/mihomo-runtime.yaml"
+LISTENER
 # Exercise the WebUI apply format with the real settings parser, while stopped.
 python3 - "$ctl" <<'PYTHON'
 import json, subprocess, sys
@@ -75,6 +96,25 @@ for mode in tproxy redirect mixed enhance tun; do
   before=$(wc -l < "$TRACE")
   "$ctl" addresses
   test "$before" = "$(wc -l < "$TRACE")"
+  rillproxy/scripts/rillproxy.iptables disable
+  rm rillproxy/run/rillproxy.pid
+done
+# IPv4 enhance uses REDIRECT for TCP, IPv6 cannot rely on a NAT table.
+"$ctl" configure clash enhance true false
+for list in whitelist blacklist; do
+  if [ "$list" = blacklist ]; then "$ctl" filter blacklist; fi
+  : > "$TRACE"
+  echo "$child" > rillproxy/run/rillproxy.pid
+  "$ctl" start
+  grep -q '^iptables .*RILLPROXY_LOCAL .*tcp .*REDIRECT' "$TRACE"
+  if grep -q '^iptables .*tcp .*TPROXY' "$TRACE"; then exit 1; fi
+  grep -q '^ip6tables .*RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY --on-ip ::1 --on-port 9898' "$TRACE"
+  grep -q '^ip6tables .*RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY --on-ip ::1 --on-port 9898' "$TRACE"
+  if [ "$list" = whitelist ]; then
+    grep -q '^ip6tables .*RILLPROXY_LOCAL -p tcp -m owner --uid-owner 1010110 -j MARK' "$TRACE"
+  else
+    grep -q '^ip6tables .*RILLPROXY_LOCAL -p tcp -j MARK' "$TRACE"
+  fi
   rillproxy/scripts/rillproxy.iptables disable
   rm rillproxy/run/rillproxy.pid
 done

@@ -1,6 +1,6 @@
 # RillProxy
 
-RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.1**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
 ## 在模块中使用 Zashboard
 

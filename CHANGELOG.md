@@ -1,3 +1,9 @@
+# RillProxy v0.3.1
+
+- 修复 enhance 模式下 IPv6 TCP 绕过透明代理的问题。IPv4 TCP 继续使用 REDIRECT，IPv6 TCP 和 UDP 使用 TPROXY。
+- 为仅监听本机的 Mihomo 配置生成私有运行副本，增加 IPv6 回环监听。已有自定义 listeners 时需安装 yq。
+- 从管理器启动时让服务离开应用冻结组，避免管理器进入后台后核心停止响应。
+
 # RillProxy v0.3.0
 
 - 以 Zashboard 3.30.0 为默认 WebUI，根据模块配置连接本机核心。

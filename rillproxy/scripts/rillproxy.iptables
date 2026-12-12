@@ -342,6 +342,11 @@ stop_redirect() {
 }
 
 start_tproxy() {
+  # Only IPv4 enhance uses NAT for TCP. IPv6 needs TPROXY for both protocols.
+  local on_ip=""
+  if [ "$iptables" = "$IP6V" ] && [ "$bin_name" = clash ]; then
+    on_ip="--on-ip ::1"
+  fi
   if [ "${iptables}" = "$IPV" ]; then
     ip rule add fwmark "${fwmark}" table "${table}" pref "${pref}" || return 1
     ip route add local default dev lo table "${table}" || return 1
@@ -360,16 +365,15 @@ start_tproxy() {
   # ${iptables} -t mangle -I RILLPROXY_EXTERNAL -i ccmni+ -j RETURN
 
   if [ "${clash_dns_forward}" = "enable" ] && [[ "${bin_name}" == @(clash|hysteria) ]] ; then
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j RETURN || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j RETURN || return 1
       ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp --dport 53 -j RETURN || return 1
   else
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
-      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j TPROXY $on_ip --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp --dport 53 -j TPROXY $on_ip --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
   fi
 
   # Skip traffic already handled by TProxy
   # If the interface of the default route has a public IPv4 or IPv6 address assigned by the ISP, omitting these rules will result in abnormal proxy behavior for local traffic'
-  # [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -m socket --transparent -j MARK --set-xmark ${fwmark}
   # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -m socket --transparent -j MARK --set-xmark ${fwmark}
   # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -m socket -j RETURN
 
@@ -391,14 +395,14 @@ start_tproxy() {
     ${iptables} -t mangle -A RILLPROXY_EXTERNAL -j LOCAL_IP_V6 || return 1
   fi
 
-  [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
-  ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+  [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+  ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
 
   # Allow ap interface, Notice: Old android device may only have one wlan interface. Some new android device have multiple wlan interface like wlan0(for internet), wlan1(for AP), loop through the access point list
   if [ "${ap_list}" != "" ]; then
     for ap in ${ap_list[@]} ; do
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i "${ap}" -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
-      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i "${ap}" -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i "${ap}" -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i "${ap}" -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
     done
     [ "${iptables}" = "$IPV" ] && log Info "${ap_list[*]} transparent proxy."
   fi
@@ -418,10 +422,10 @@ start_tproxy() {
   fi
 
   if [ "${clash_dns_forward}" = "enable" ] && [[ "${bin_name}" == @(clash|hysteria) ]] ; then
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j RETURN || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j RETURN || return 1
       ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp --dport 53 -j RETURN || return 1
   else
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j MARK --set-xmark ${fwmark} || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j MARK --set-xmark ${fwmark} || return 1
       ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp --dport 53 -j MARK --set-xmark ${fwmark} || return 1
   fi
 
@@ -440,7 +444,7 @@ start_tproxy() {
   case "${proxy_mode}" in
     blacklist|black)
       if [ ! -s "$uid_list" ] ; then
-        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+        [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
         ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
         [ "${iptables}" = "$IPV" ] && log Info "transparent proxy for all apps."
       else
@@ -450,7 +454,7 @@ start_tproxy() {
         while read -r appid; do
           ${iptables} -t mangle -I RILLPROXY_LOCAL 2 -m owner --uid-owner "${appid}" -j RETURN || return 1
         done < "${uid_list[@]}"
-        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+        [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
         ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
         [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) no transparent proxy."
       fi
@@ -467,19 +471,19 @@ start_tproxy() {
           log Warning "No matching app UIDs in whitelist"
         else
         while read -r appid; do
-          [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner "${appid}" -j MARK --set-xmark "${fwmark}" || return 1
+          [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner "${appid}" -j MARK --set-xmark "${fwmark}" || return 1
           ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner "${appid}" -j MARK --set-xmark "${fwmark}" || return 1
         done < "${uid_list[@]}"
-        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}" || return 1
+        [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}" || return 1
         ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}" || return 1
-        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}" || return 1
+        [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}" || return 1
         ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}" || return 1
         [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) transparent proxy."
       fi
 
       if [ "${gid_list}" != "" ] ; then
         for gid in ${gid_list[@]} ; do
-          [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --gid-owner ${gid} -j MARK --set-xmark "${fwmark}" || return 1
+          [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --gid-owner ${gid} -j MARK --set-xmark "${fwmark}" || return 1
           ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --gid-owner ${gid} -j MARK --set-xmark "${fwmark}" || return 1
         done
         [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) transparent proxy."
@@ -487,7 +491,7 @@ start_tproxy() {
       ;;
     *)
       log Debug "proxy mode: ${proxy_mode} < error"
-      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+      [ "$1" = udp-only ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
       ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
       [ "${iptables}" = "$IPV" ] && log Info "transparent proxy for all apps."
       ;;
@@ -499,7 +503,7 @@ start_tproxy() {
   ${iptables} -t mangle -F DIVERT || return 1
   ${iptables} -t mangle -A DIVERT -j MARK --set-xmark "${fwmark}" || return 1
   ${iptables} -t mangle -A DIVERT -j ACCEPT || return 1
-  [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
+  [ "$1" = udp-only ] || ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
 
   # Disable QUIC
   if [ "${quic}" = "disable" ]; then
@@ -509,7 +513,7 @@ start_tproxy() {
     [ "${iptables}" = "$IPV" ] && log Warning "Disabling QUIC"
   fi
 
-if [ ${network_mode} != "enhance" ]; then
+if [ "$1" != udp-only ]; then
   # This rule blocks local access to tproxy-port to prevent traffic loopback.
   if [ "${iptables}" = "$IPV" ]; then
     ${iptables} -A OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${tproxy_port}" -j REJECT || return 1
@@ -625,7 +629,13 @@ apply_family() {
   case "$network_mode" in
     redirect) start_redirect ;;
     tproxy) start_tproxy ;;
-    enhance) start_redirect && start_tproxy ;;
+    enhance)
+      if [ "$iptables" = "$IPV" ]; then
+        start_redirect && start_tproxy udp-only
+      else
+        start_tproxy
+      fi
+      ;;
     mixed) forward -I && start_redirect ;;
     tun) forward -I ;;
     *) return 1 ;;

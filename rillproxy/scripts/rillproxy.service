@@ -383,6 +383,31 @@ prepare_clash() {
   fi
 }
 
+# A localhost-only Mihomo tproxy-port listens on 127.0.0.1. Add ::1
+# in a private runtime copy, keeping the user's listeners and LAN policy.
+prepare_clash_ipv6() {
+  local runtime="$rillproxy_run/mihomo-runtime.yaml" listener
+  rm -f "$runtime"
+  [ "$ipv6" = true ] || return 0
+  [[ "$network_mode" == @(enhance|tproxy) ]] || return 0
+  if busybox grep -Eq '^allow-lan:[[:space:]]+true([[:space:]]|$)' "$clash_config"; then
+    return 0
+  fi
+  listener="{name: rillproxy-v6, type: tproxy, listen: '::1', port: $tproxy_port, udp: true}"
+  (
+    umask 077
+    if busybox grep -Eq '^listeners:' "$clash_config"; then
+      local yq="$rillproxy_dir/bin/yq"
+      [ -x "$yq" ] || yq=yq
+      LISTENER="$listener" "$yq" '.listeners += [env(LISTENER)]' "$clash_config"
+    else
+      cat "$clash_config" && printf '\nlisteners:\n  - %s\n' "$listener"
+    fi > "$runtime"
+  ) || return 1
+  chown "$rillproxy_user_group" "$runtime" || return 1
+  clash_config="$runtime"
+}
+
 prop_description() {
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | ⚠️ Your $bin_name configuration has an error, check the log for more details ] /g" "$PROPFILE"
 }
@@ -442,6 +467,7 @@ rillproxy_run_bin() {
       ;;
     clash)
       prepare_clash
+      prepare_clash_ipv6 || { log Error "Cannot prepare IPv6 TProxy listener"; exit 1; }
       if ${bin_path} -t -d "${rillproxy_dir}/${bin_name}" -f "${clash_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
         nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" -d "${rillproxy_dir}/${bin_name}" -f "${clash_config}" > "${bin_log}" 2>&1 &
         PID=$!
@@ -671,6 +697,11 @@ start_rillproxy() {
     log Debug "prox mode is empty, add mode:white in ${pkg_config}"
   fi
 
+  # Android freezes the manager's app cgroup in the background. Only move
+  # this launcher (and hence its future children), never the manager.
+  if grep -q '^0::/uid_[0-9]*/pid_' "/proc/$$/cgroup" && [ -w /sys/fs/cgroup/cgroup.procs ]; then
+    echo "$$" > /sys/fs/cgroup/cgroup.procs || log Warning "Could not leave the app freezer group"
+  fi
   rillproxy_run_bin
   rillproxy_cgroup
   # Each launcher has already waited one second. Check once more after settling.
@@ -687,6 +718,7 @@ start_rillproxy() {
 stop_rillproxy() {
   stop_cron
   "$scripts_dir/rillproxy.control" terminate || return 1
+  rm -f "$rillproxy_run/mihomo-runtime.yaml"
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | $bin_name stopped ] /g" "$PROPFILE"
   TOAST=1 log Info "$bin_name stopped."
 }
