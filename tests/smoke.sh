@@ -1,0 +1,64 @@
+#!/bin/sh
+# Exercise Android scripts with mksh, a native Rust controller and simulated network commands.
+set -eu
+cd "$(dirname "$0")/.."
+shell=$(command -v mksh)
+bb=$(command -v busybox)
+root=$(mktemp -d)
+trap 'test -z "${child:-}" || kill "$child" 2>/dev/null || :; rm -rf "$root"' EXIT
+cp -R rillproxy controller/Cargo.* controller/src "$root/"
+cd "$root"
+mkdir -p rillproxy/run mocks
+for script in rillproxy/scripts/* rillproxy/settings.ini; do
+  sed -i "s|/system/bin/sh|$shell|g;s|/data/adb/rillproxy|$root/rillproxy|g" "$script"
+  "$shell" -n "$script"
+done
+sed -i "s|/system/bin/sh|$shell|g;s|/data/adb/rillproxy|$root/rillproxy|g;s|/data/system/packages.list|$root/packages.list|g" src/*.rs
+ctl="$root/rillproxy/scripts/rillproxy.control"
+cargo build --locked --quiet
+cp target/debug/rillproxy-control "$ctl"
+echo 'com.example.test 10110 0' > packages.list
+export TRACE="$root/trace" BB="$bb"
+cat > mocks/stub <<'EOF'
+#!/bin/sh
+case "${0##*/}" in
+  busybox) if [ "$1" = ifconfig ]; then echo "meta tun0"; else exec "$BB" "$@"; fi ;;
+  getprop) echo 31 ;;
+  ip) case "$*" in "-4 addr show") echo " inet 192.0.2.1/24" ;; esac ;;
+  iptables|ip6tables|sysctl)
+    echo "$*" >> "$TRACE"
+    if [ "${FAIL_RULE:-}" = true ]; then
+      case "$*" in *"-I OUTPUT -j RILLPROXY_LOCAL"*) exit 1 ;; esac
+    fi ;;
+esac
+exit 0
+EOF
+chmod +x mocks/stub
+for cmd in busybox getprop ip iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
+export PATH="$root/mocks:$PATH"
+"$ctl" profile | grep -q 'core=clash'
+"$ctl" filter whitelist 10:com.example.test
+"$ctl" uids
+grep -qx 1010110 rillproxy/run/appuid.list
+"$ctl" apps | grep -qx '+10:com.example.test'
+cp /bin/sh rillproxy/bin/clash
+rillproxy/bin/clash -c 'while sleep 1; do :; done' &
+child=$!
+for mode in tproxy redirect mixed enhance tun; do
+  "$ctl" configure clash "$mode" false false
+  "$ctl" profile | grep -qx "mode=$mode"
+  echo "$child" > rillproxy/run/rillproxy.pid
+  "$ctl" start
+  "$ctl" addresses
+  before=$(wc -l < "$TRACE")
+  "$ctl" addresses
+  test "$before" = "$(wc -l < "$TRACE")"
+  rillproxy/scripts/rillproxy.iptables disable
+  rm rillproxy/run/rillproxy.pid
+done
+"$ctl" configure clash tproxy true false
+echo "$child" > rillproxy/run/rillproxy.pid
+if FAIL_RULE=true "$ctl" start; then exit 1; fi
+"$ctl" terminate
+child=
+echo "RillProxy smoke tests passed"

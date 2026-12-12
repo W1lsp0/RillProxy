@@ -1,0 +1,12 @@
+#!/system/bin/sh
+# settings.ini is an mksh script. Pass only the requested fields to the controller.
+. /data/adb/rillproxy/settings.ini || exit 1
+case "$1" in
+  profile)
+    printf '%s\0' "$bin_name" "$network_mode" "$ipv6" "$enable_network_service_control" "$proxy_mode" "$clash_config" "$sing_config" ;;
+  options)
+    printf '%s\0' "$name_clash_config" "$name_sing_config" "$name_xray_config" "$name_v2fly_config" "$name_hysteria_config" "$tproxy_port" "$redir_port" "$use_module_on_wifi" "$use_module_on_wifi_disconnect" "$use_ssid_matching" "$use_wifi_list_mode" "$inotify_log_enabled" "$run_crontab" "$update_geo" "$update_subscription" "$interva_update" "${wifi_ssids_list[@]}" ;;
+  network)
+    printf '%s\0' "$enable_network_service_control" "$use_module_on_wifi_disconnect" "$use_module_on_wifi" "$use_ssid_matching" "$use_wifi_list_mode" "$inotify_log_enabled" "${wifi_ssids_list[@]}" ;;
+  *) exit 2 ;;
+esac

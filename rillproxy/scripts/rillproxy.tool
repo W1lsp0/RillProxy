@@ -1,15 +1,15 @@
 #!/system/bin/sh
 # Validate settings.ini
-if ! /system/bin/sh -n /data/adb/box/settings.ini 2>"/data/adb/box/run/settings_err.log"; then
-  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/box/run/settings_err.log"
+if ! /system/bin/sh -n /data/adb/rillproxy/settings.ini 2>"/data/adb/rillproxy/run/settings_err.log"; then
+  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/rillproxy/run/settings_err.log"
   exit 1
 fi
 
 scripts_dir="${0%/*}"
-source /data/adb/box/settings.ini
+source /data/adb/rillproxy/settings.ini
 
 # user agent
-user_agent="box_for_root"
+user_agent="rillproxy"
 # whether use ghproxy to accelerate github download
 url_ghproxy="https://ghfast.top"
 use_ghproxy="false"
@@ -36,7 +36,7 @@ upfile() {
   fi
   # request
   if which curl >/dev/null; then
-    # curl="$(which curl || echo /data/adb/box/bin/curl)"
+    # curl="$(which curl || echo /data/adb/rillproxy/bin/curl)"
     request="curl --progress-bar"
     request+=" -L"
     request+=" --insecure"
@@ -65,33 +65,18 @@ upfile() {
 }
 
 # Restart the binary, after stopping and running again
-restart_box() {
-  "${scripts_dir}/box.service" restart
-  # PIDS=("clash" "xray" "sing-box" "v2fly" "hysteria")
-  PIDS=(${bin_name})
-  PID=""
-  i=0
-  while [ -z "$PID" ] && [ "$i" -lt "${#PIDS[@]}" ]; do
-    PID=$(busybox pidof "${PIDS[$i]}")
-    i=$((i+1))
-  done
-
-  if [ -n "$PID" ]; then
-    log Debug "${bin_name} Restart complete [$(date +"%F %R")]"
-  else
-    log Error "Failed to restart ${bin_name}."
-    ${scripts_dir}/box.iptables disable >/dev/null 2>&1
-  fi
+restart_rillproxy() {
+  "$scripts_dir/rillproxy.control" restart
 }
 
 # Check Configuration
 check() {
-  # su -c /data/adb/box/scripts/box.tool rconf
+  # su -c /data/adb/rillproxy/scripts/rillproxy.tool rconf
   log Info "Checking configuration for <${bin_name}>..."
 
   case "${bin_name}" in
     sing-box)
-      if ${bin_path} check -D "${box_dir}/${bin_name}" -c "${sing_config}" >/dev/null; then
+      if ${bin_path} check -D "${rillproxy_dir}/${bin_name}" -c "${sing_config}" >/dev/null; then
         log Info "${sing_config} passed"
       else
         log Error "Configuration check failed for sing-box"
@@ -99,7 +84,7 @@ check() {
       fi
       ;;
     clash)
-      if ${bin_path} -t -d "${box_dir}/clash" -f "${clash_config}" 2>/dev/null; then
+      if ${bin_path} -t -d "${rillproxy_dir}/clash" -f "${clash_config}" 2>/dev/null; then
         log Info "${clash_config} passed"
       else
         log Error "Configuration check failed for clash"
@@ -107,8 +92,8 @@ check() {
       fi
       ;;
     xray)
-      export XRAY_LOCATION_ASSET="${box_dir}/xray"
-      if ${bin_path} -test -confdir "${box_dir}/${bin_name}" 2>/dev/null; then
+      export XRAY_LOCATION_ASSET="${rillproxy_dir}/xray"
+      if ${bin_path} -test -confdir "${rillproxy_dir}/${bin_name}" 2>/dev/null; then
         log Info "Xray configuration passed"
       else
         log Error "Configuration check failed for xray"
@@ -116,8 +101,8 @@ check() {
       fi
       ;;
     v2fly)
-      export V2RAY_LOCATION_ASSET="${box_dir}/v2fly"
-      if ${bin_path} test -d "${box_dir}/${bin_name}" >/dev/null; then
+      export V2RAY_LOCATION_ASSET="${rillproxy_dir}/v2fly"
+      if ${bin_path} test -d "${rillproxy_dir}/${bin_name}" >/dev/null; then
         log Info "V2Fly configuration passed"
       else
         log Error "Configuration check failed for v2fly"
@@ -172,11 +157,11 @@ reload() {
       fi
       ;;
     xray|v2fly|hysteria)
-      if [ -f "${box_pid}" ]; then
-        pid="$(<"${box_pid}")"
+      if [ -f "${rillproxy_pid}" ]; then
+        pid="$(<"${rillproxy_pid}")"
         if kill -0 "$pid" 2>/dev/null; then
           log Info "Restarting ${bin_name} (PID: $pid)"
-          restart_box
+          restart_rillproxy
         else
           log Error "${bin_name} process not running!"
           return 1
@@ -253,7 +238,7 @@ upcurl() {
 
   # Permissions
   log Info "Setting ownership and permissions..."
-  chown "${box_user_group}" "${bin_dir}/curl"
+  chown "${rillproxy_user_group}" "${bin_dir}/curl"
   chmod 0700 "${bin_dir}/curl"
 
   # Cleanup
@@ -282,9 +267,9 @@ upyq() {
   # Backup existing yq if exists
   log Info "Ensuring backup directory: ${bin_dir}/backup"
   mkdir -p "${bin_dir}/backup"
-  if [ -f "${box_dir}/bin/yq" ]; then
+  if [ -f "${rillproxy_dir}/bin/yq" ]; then
     log Info "Backing up existing yq to ${bin_dir}/backup/yq.bak"
-    cp "${box_dir}/bin/yq" "${bin_dir}/backup/yq.bak" >/dev/null 2>&1
+    cp "${rillproxy_dir}/bin/yq" "${bin_dir}/backup/yq.bak" >/dev/null 2>&1
   else
     log Debug "No existing yq binary found, skipping backup."
   fi
@@ -292,9 +277,9 @@ upyq() {
   # Download link
   local download_link="https://github.com/taamarin/yq/releases/download/prerelease/yq_${platform}_${arch}"
   log Info "Downloading yq from: ${download_link}"
-  if ! upfile "${box_dir}/bin/yq" "${download_link}"; then
+  if ! upfile "${rillproxy_dir}/bin/yq" "${download_link}"; then
     log Error "Failed to download yq binary."
-    if cp "${bin_dir}/backup/yq.bak" "${box_dir}/bin/yq" >/dev/null 2>&1; then
+    if cp "${bin_dir}/backup/yq.bak" "${rillproxy_dir}/bin/yq" >/dev/null 2>&1; then
       log Info "Restored yq from backup."
     else
       log Error "Failed to restore yq from backup."
@@ -304,8 +289,8 @@ upyq() {
 
   # Permissions
   log Info "Setting ownership and permissions for yq"
-  chown "${box_user_group}" "${box_dir}/bin/yq"
-  chmod 0700 "${box_dir}/bin/yq"
+  chown "${rillproxy_user_group}" "${rillproxy_dir}/bin/yq"
+  chmod 0700 "${rillproxy_dir}/bin/yq"
   rm -f "${bin_dir}/yq.bak"
 
   log Info "yq update process completed."
@@ -313,32 +298,32 @@ upyq() {
 
 # Check and update geoip and geosite
 upgeox() {
-  # su -c /data/adb/box/scripts/box.tool geox
+  # su -c /data/adb/rillproxy/scripts/rillproxy.tool geox
   geodata_mode=$(busybox awk '!/^ *#/ && /geodata-mode:*./{print $2}' "${clash_config}")
   [ -z "${geodata_mode}" ] && geodata_mode=false
 
   case "${bin_name}" in
     clash)
       if [[ "${xclash_option}" == "premium" || "${geodata_mode}" == "false" ]]; then
-        geoip_file="${box_dir}/clash/Country.mmdb"
+        geoip_file="${rillproxy_dir}/clash/Country.mmdb"
         geoip_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/country-lite.mmdb"
       else
-        geoip_file="${box_dir}/clash/GeoIP.dat"
+        geoip_file="${rillproxy_dir}/clash/GeoIP.dat"
         geoip_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geoip-lite.dat"
       fi
-      geosite_file="${box_dir}/clash/GeoSite.dat"
+      geosite_file="${rillproxy_dir}/clash/GeoSite.dat"
       geosite_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geosite.dat"
       ;;
     sing-box)
-      geoip_file="${box_dir}/sing-box/geoip.db"
+      geoip_file="${rillproxy_dir}/sing-box/geoip.db"
       geoip_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geoip-lite.db"
-      geosite_file="${box_dir}/sing-box/geosite.db"
+      geosite_file="${rillproxy_dir}/sing-box/geosite.db"
       geosite_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geosite.db"
       ;;
     *)
-      geoip_file="${box_dir}/${bin_name}/geoip.dat"
+      geoip_file="${rillproxy_dir}/${bin_name}/geoip.dat"
       geoip_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geoip-lite.dat"
-      geosite_file="${box_dir}/${bin_name}/geosite.dat"
+      geosite_file="${rillproxy_dir}/${bin_name}/geosite.dat"
       geosite_url="https://github.com/MetaCubeX/meta-rules-dat/raw/release/geosite.dat"
       ;;
   esac
@@ -363,7 +348,7 @@ upgeox() {
     fi
 
     log Info "Cleaning old backup files..."
-    find "${box_dir}/${bin_name}" -maxdepth 1 -type f \( -name "*.db.bak" -o -name "*.dat.bak" -o -name "*.mmdb.bak" \) -delete >/dev/null
+    find "${rillproxy_dir}/${bin_name}" -maxdepth 1 -type f \( -name "*.db.bak" -o -name "*.dat.bak" -o -name "*.mmdb.bak" \) -delete >/dev/null
 
     log Info "${bin_name} GeoX update completed → $(date)"
     return 0
@@ -377,11 +362,11 @@ upgeox() {
 upsubs() {
   yq="yq"
   if ! command -v yq &>/dev/null; then
-    if [ ! -e "${box_dir}/bin/yq" ]; then
+    if [ ! -e "${rillproxy_dir}/bin/yq" ]; then
       log Debug "yq file not found, start to download from github"
-      ${scripts_dir}/box.tool upyq
+      ${scripts_dir}/rillproxy.tool upyq
     fi
-    yq="${box_dir}/bin/yq"
+    yq="${rillproxy_dir}/bin/yq"
   fi
   case "${bin_name}" in
     "clash")
@@ -459,9 +444,9 @@ upsubs() {
                 fi
 
               else
-                if [ -f "${box_pid}" ]; then
-                  kill -0 "$(<"${box_pid}" 2>/dev/null)" && \
-                  $scripts_dir/box.service restart 2>/dev/null
+                if [ -f "${rillproxy_pid}" ]; then
+                  kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && \
+                  $scripts_dir/rillproxy.service restart 2>/dev/null
                 fi
                 log Info "${bin_name} subscription update completed → $(date)"
                 exit 1
@@ -491,9 +476,9 @@ upsubs() {
           log Debug "Downloading ${update_file_name}"
           if upfile "${update_file_name}" "${subscription_url_singbox}"; then
             log Info "${update_file_name} saved"
-            if [ -f "${box_pid}" ]; then
-              kill -0 "$(<"${box_pid}" 2>/dev/null)" && \
-              $scripts_dir/box.service restart 2>/dev/null
+            if [ -f "${rillproxy_pid}" ]; then
+              kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && \
+              $scripts_dir/rillproxy.service restart 2>/dev/null
             fi
             log Info "${bin_name} subscription update completed → $(date)"
             exit 1
@@ -522,7 +507,7 @@ upsubs() {
 }
 
 upkernel() {
-  # su -c /data/adb/box/scripts/box.tool upkernel
+  # su -c /data/adb/rillproxy/scripts/rillproxy.tool upkernel
   mkdir -p "${bin_dir}/backup"
   if [ -f "${bin_dir}/${bin_name}" ]; then
     cp "${bin_dir}/${bin_name}" "${bin_dir}/backup/${bin_name}.bak" >/dev/null 2>&1
@@ -560,8 +545,8 @@ upkernel() {
       download_link="${url_down}/download/${latest_version}/sing-box-${latest_version#v}-${platform}-${arch}.tar.gz"
       log Info "Downloading from: ${download_link}"
     
-      if upfile "${box_dir}/${file_kernel}.tar.gz" "${download_link}"; then
-        log Info "Download completed: ${box_dir}/${file_kernel}.tar.gz"
+      if upfile "${rillproxy_dir}/${file_kernel}.tar.gz" "${download_link}"; then
+        log Info "Download completed: ${rillproxy_dir}/${file_kernel}.tar.gz"
         log Info "Installing ${bin_name}..."
         xkernel
       else
@@ -608,8 +593,8 @@ upkernel() {
         # Download file
         full_url="${download_link}/download/${tag}/${filename}.gz"
         log Info "Downloading from: ${full_url}"
-        if upfile "${box_dir}/${file_kernel}.gz" "${full_url}"; then
-          log Info "Download completed successfully: ${box_dir}/${file_kernel}.gz"
+        if upfile "${rillproxy_dir}/${file_kernel}.gz" "${full_url}"; then
+          log Info "Download completed successfully: ${rillproxy_dir}/${file_kernel}.gz"
           log Info "Installing kernel..."
           xkernel
         else
@@ -661,8 +646,8 @@ upkernel() {
       log Info "Downloading from: ${full_url}"
     
       # Download & execute xkernel
-      if upfile "${box_dir}/${file_kernel}.zip" "${full_url}"; then
-        log Info "Download completed: ${box_dir}/${file_kernel}.zip"
+      if upfile "${rillproxy_dir}/${file_kernel}.zip" "${full_url}"; then
+        log Info "Download completed: ${rillproxy_dir}/${file_kernel}.zip"
         log Info "Extracting and installing..."
         xkernel
       else
@@ -741,20 +726,20 @@ xkernel() {
       mkdir -p "${bin_dir}/xclash" && \
       log Info "Creating directory: ${bin_dir}/xclash"
 
-      log Info "Extracting kernel: ${box_dir}/${file_kernel}.gz"
-      if ${gunzip_command} "${box_dir}/${file_kernel}.gz" >/dev/null; then
-        log Info "Extraction successful: ${box_dir}/${file_kernel}"
+      log Info "Extracting kernel: ${rillproxy_dir}/${file_kernel}.gz"
+      if ${gunzip_command} "${rillproxy_dir}/${file_kernel}.gz" >/dev/null; then
+        log Info "Extraction successful: ${rillproxy_dir}/${file_kernel}"
       
         log Info "Moving kernel to ${bin_dir}/xclash/${xclash_option}"
-        if mv "${box_dir}/${file_kernel}" "${bin_dir}/xclash/${xclash_option}"; then
+        if mv "${rillproxy_dir}/${file_kernel}" "${bin_dir}/xclash/${xclash_option}"; then
           log Info "Kernel moved successfully."
       
           log Info "Creating symlink: ${bin_dir}/${bin_name} -> ${bin_dir}/xclash/${xclash_option}"
           ln -sf "${bin_dir}/xclash/${xclash_option}" "${bin_dir}/${bin_name}"
       
-          if [ -f "${box_pid}" ]; then
+          if [ -f "${rillproxy_pid}" ]; then
             log Info "Restarting ${bin_name} service..."
-            restart_box
+            restart_rillproxy
           else
             log Debug "${bin_name} does not need to be restarted."
           fi
@@ -762,7 +747,7 @@ xkernel() {
           log Error "Failed to move the extracted kernel."
         fi
       else
-        log Error "Failed to extract kernel: ${box_dir}/${file_kernel}.gz"
+        log Error "Failed to extract kernel: ${rillproxy_dir}/${file_kernel}.gz"
       fi
       ;;
     "sing-box")
@@ -774,8 +759,8 @@ xkernel() {
         log Info "Using system tar"
       fi
       
-      log Info "Extracting kernel archive: ${box_dir}/${file_kernel}.tar.gz"
-      if ${tar_command} -xf "${box_dir}/${file_kernel}.tar.gz" -C "${bin_dir}" >/dev/null; then
+      log Info "Extracting kernel archive: ${rillproxy_dir}/${file_kernel}.tar.gz"
+      if ${tar_command} -xf "${rillproxy_dir}/${file_kernel}.tar.gz" -C "${bin_dir}" >/dev/null; then
         log Info "Extraction successful."
       
         src_dir="${bin_dir}/sing-box-${latest_version#v}-${platform}-${arch}"
@@ -783,12 +768,12 @@ xkernel() {
         if mv "${src_dir}/sing-box" "${bin_dir}/${bin_name}"; then
           log Info "Kernel binary moved successfully."
       
-          if [ -f "${box_pid}" ]; then
+          if [ -f "${rillproxy_pid}" ]; then
             log Info "Removing cache.db for clean restart..."
-            rm -rf /data/adb/box/sing-box/cache.db
+            rm -rf /data/adb/rillproxy/sing-box/cache.db
       
             log Info "Restarting ${bin_name}..."
-            restart_box
+            restart_rillproxy
           else
             log Debug "${bin_name} does not need to be restarted."
           fi
@@ -796,7 +781,7 @@ xkernel() {
           log Error "Failed to move binary from ${src_dir}."
         fi
       else
-        log Error "Failed to extract ${box_dir}/${file_kernel}.tar.gz."
+        log Error "Failed to extract ${rillproxy_dir}/${file_kernel}.tar.gz."
       fi
       
       if [ -d "${bin_dir}/sing-box-${latest_version#v}-${platform}-${arch}" ]; then
@@ -822,17 +807,17 @@ xkernel() {
       log Info "Creating temporary update directory: ${bin_dir}/update"
       mkdir -p "${bin_dir}/update"
       
-      log Info "Extracting ${bin} from ${box_dir}/${file_kernel}.zip..."
-      if ${unzip_command} -o "${box_dir}/${file_kernel}.zip" "${bin}" -d "${bin_dir}/update" >/dev/null; then
+      log Info "Extracting ${bin} from ${rillproxy_dir}/${file_kernel}.zip..."
+      if ${unzip_command} -o "${rillproxy_dir}/${file_kernel}.zip" "${bin}" -d "${bin_dir}/update" >/dev/null; then
         log Info "Extraction successful."
       
         log Info "Moving ${bin} binary to ${bin_dir}/${bin_name}"
         if mv "${bin_dir}/update/${bin}" "${bin_dir}/${bin_name}"; then
           log Info "Kernel binary moved successfully."
       
-          if [ -f "${box_pid}" ]; then
+          if [ -f "${rillproxy_pid}" ]; then
             log Info "Restarting ${bin_name}..."
-            restart_box
+            restart_rillproxy
           else
             log Debug "${bin_name} does not need to be restarted."
           fi
@@ -840,15 +825,15 @@ xkernel() {
           log Error "Failed to move the kernel binary from ${bin_dir}/update/${bin}."
         fi
       else
-        log Error "Failed to extract ${box_dir}/${file_kernel}.zip."
+        log Error "Failed to extract ${rillproxy_dir}/${file_kernel}.zip."
       fi
       
       log Info "Cleaning up temporary directory: ${bin_dir}/update"
       rm -rf "${bin_dir}/update"
       ;;
     "hysteria")
-      if [ -f "${box_pid}" ]; then
-        restart_box
+      if [ -f "${rillproxy_pid}" ]; then
+        restart_rillproxy
       else
         log Debug "${bin_name} does not need to be restarted."
       fi
@@ -859,17 +844,17 @@ xkernel() {
       ;;
   esac
 
-  find "${box_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null
-  chown ${box_user_group} ${bin_path}
+  find "${rillproxy_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null
+  chown ${rillproxy_user_group} ${bin_path}
   chmod 6755 ${bin_path}
 }
 
 # Check and update yacd
 upxui() {
-  # su -c /data/adb/box/scripts/box.tool upxui
+  # su -c /data/adb/rillproxy/scripts/rillproxy.tool upxui
   xdashboard="${bin_name}/dashboard"
   if [[ "${bin_name}" == @(clash|sing-box) ]]; then
-    file_dashboard="${box_dir}/${xdashboard}.zip"
+    file_dashboard="${rillproxy_dir}/${xdashboard}.zip"
     url="https://github.com/Zephyruso/zashboard/archive/gh-pages.zip"
     if [ "$use_ghproxy" == true ]; then
       url="${url_ghproxy}/${url}"
@@ -886,12 +871,12 @@ upxui() {
     if $rev2 "${file_dashboard}" >/dev/null; then
       log Info "Dashboard file downloaded: ${file_dashboard}"
     
-      if [ ! -d "${box_dir}/${xdashboard}" ]; then
+      if [ ! -d "${rillproxy_dir}/${xdashboard}" ]; then
         log Info "Dashboard folder not exist, creating it"
-        mkdir "${box_dir}/${xdashboard}"
+        mkdir "${rillproxy_dir}/${xdashboard}"
       else
         log Info "Dashboard folder exists, cleaning old files"
-        rm -rf "${box_dir}/${xdashboard}/"*
+        rm -rf "${rillproxy_dir}/${xdashboard}/"*
       fi
     
       if command -v unzip >/dev/null; then
@@ -903,14 +888,14 @@ upxui() {
       fi
     
       log Info "Extracting dashboard from ${file_dashboard}..."
-      "${unzip_command}" -o "${file_dashboard}" "${dir_name}/*" -d "${box_dir}/${xdashboard}" >/dev/null
+      "${unzip_command}" -o "${file_dashboard}" "${dir_name}/*" -d "${rillproxy_dir}/${xdashboard}" >/dev/null
     
-      log Info "Moving extracted files to ${box_dir}/${xdashboard}/"
-      mv -f "${box_dir}/${xdashboard}/$dir_name"/* "${box_dir}/${xdashboard}/"
+      log Info "Moving extracted files to ${rillproxy_dir}/${xdashboard}/"
+      mv -f "${rillproxy_dir}/${xdashboard}/$dir_name"/* "${rillproxy_dir}/${xdashboard}/"
     
       log Info "Cleaning up temporary files"
       rm -f "${file_dashboard}"
-      rm -rf "${box_dir}/${xdashboard}/${dir_name}"
+      rm -rf "${rillproxy_dir}/${xdashboard}/${dir_name}"
     
       log Info "Dashboard update completed successfully"
     else
@@ -926,7 +911,7 @@ upxui() {
 
 cgroup_blkio() {
   local pid_file="$1"
-  local fallback_weight="${2:-900}"  # default weight jika pakai 'box'
+  local fallback_weight="${2:-900}"  # default weight jika pakai 'rillproxy'
 
   if [ -z "$pid_file" ] || [ ! -f "$pid_file" ]; then
     log Warning "PID file missing or invalid: $pid_file"
@@ -948,16 +933,16 @@ cgroup_blkio() {
     fi
   fi
 
-  # Pilih target group: foreground jika ada, jika tidak buat box
+  # Pilih target group: foreground jika ada, jika tidak buat rillproxy
   local target
   if [ -d "${blkio_path}/foreground" ]; then
     target="${blkio_path}/foreground"
     log Info "Using existing blkio group: foreground"
   else
-    target="${blkio_path}/box"
+    target="${blkio_path}/rillproxy"
     mkdir -p "$target"
     echo "$fallback_weight" > "${target}/blkio.weight"
-    log Info "Created blkio group: box with weight $fallback_weight"
+    log Info "Created blkio group: rillproxy with weight $fallback_weight"
   fi
 
   echo "$PID" > "${target}/cgroup.procs" \
@@ -1083,46 +1068,12 @@ cgroup_cpuset() {
   return 0
 }
 
-ip_port=$(if [ "${bin_name}" = "clash" ]; then busybox awk '/external-controller:/ {print $2}' "${clash_config}"; else find /data/adb/box/sing-box/ -type f -name 'config.json' -exec busybox awk -F'[:,]' '/external_controller/ {print $2":"$3}' {} \; | sed 's/^[ \t]*//;s/"//g'; fi;)
+ip_port=$(if [ "${bin_name}" = "clash" ]; then busybox awk '/external-controller:/ {print $2}' "${clash_config}"; else find /data/adb/rillproxy/sing-box/ -type f -name 'config.json' -exec busybox awk -F'[:,]' '/external_controller/ {print $2":"$3}' {} \; | sed 's/^[ \t]*//;s/"//g'; fi;)
 secret=""
 
 webroot() {
-path_webroot="/data/adb/modules/box_for_root/webroot/index.html"
-touch -n > $path_webroot
-  if [[ "${bin_name}" = @(clash|sing-box) ]]; then
-    echo -e '
-  <!DOCTYPE html>
-  <script>
-      document.location = 'http://127.0.0.1:9090/ui/'
-  </script>
-  </html>
-  ' > $path_webroot
-    sed -i "s#document\.location =.*#document.location = 'http://$ip_port/ui/'#" $path_webroot
-  else
-   echo -e '
-  <!DOCTYPE html>
-  <html lang="en">
-  <head>
-      <meta charset="UTF-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Unsupported Dashboard</title>
-      <style>
-          body {
-              font-family: Arial, sans-serif;
-              text-align: center;
-              padding: 50px;
-          }
-          h1 {
-              color: red;
-          }
-      </style>
-  </head>
-  <body>
-      <h1>Unsupported Dashboard</h1>
-      <p>Sorry, xray/v2ray does not support the necessary Dashboard features.</p>
-  </body>
-  </html>' > $path_webroot
-  fi
+  # The management page ships with the module and reads its profile at runtime.
+  "$scripts_dir/rillproxy.control" profile
 }
 
 bond0() {
@@ -1169,15 +1120,15 @@ case "$1" in
     case "$1" in
       memcg)
         memcg_path=""
-        cgroup_memcg "${box_pid}" ${memcg_limit}
+        cgroup_memcg "${rillproxy_pid}" ${memcg_limit}
         ;;
       cpuset)
         cpuset_path=""
-        cgroup_cpuset "${box_pid}" ${allow_cpu}
+        cgroup_cpuset "${rillproxy_pid}" ${allow_cpu}
         ;;
       blkio)
         blkio_path=""
-        cgroup_blkio "${box_pid}" "${weight}"
+        cgroup_blkio "${rillproxy_pid}" "${weight}"
         ;;
     esac
     ;;
@@ -1187,8 +1138,8 @@ case "$1" in
   geosub)
     upgeox
     upsubs
-    if [ -f "${box_pid}" ]; then
-      kill -0 "$(<"${box_pid}" 2>/dev/null)" && reload
+    if [ -f "${rillproxy_pid}" ]; then
+      kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && reload
     fi
     ;;
   geox|subs)
@@ -1198,8 +1149,8 @@ case "$1" in
       upsubs
       [ "${bin_name}" != "clash" ] && exit 1
     fi
-    if [ -f "${box_pid}" ]; then
-      kill -0 "$(<"${box_pid}" 2>/dev/null)" && reload
+    if [ -f "${rillproxy_pid}" ]; then
+      kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && reload
     fi
     ;;
   upkernel)
@@ -1243,7 +1194,7 @@ case "$1" in
     echo "  upyq        - Update yq binary"
     echo "  upcurl      - Update curl binary"
     echo "  reload      - Reload running service configuration"
-    echo "  webroot     - Update/rebuild webroot files"
+    echo "  webroot     - Show WebUI profile"
     echo "  all         - Run all update commands in sequence"
     echo
     echo "Example:"

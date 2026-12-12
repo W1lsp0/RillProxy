@@ -1,69 +1,53 @@
 #!/system/bin/sh
 # Validate settings.ini
-if ! /system/bin/sh -n /data/adb/box/settings.ini 2>"/data/adb/box/run/settings_err.log"; then
-  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/box/run/settings_err.log"
+if ! /system/bin/sh -n /data/adb/rillproxy/settings.ini 2>"/data/adb/rillproxy/run/settings_err.log"; then
+  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/rillproxy/run/settings_err.log"
   exit 1
 fi
 
 scripts_dir="${0%/*}"
-source /data/adb/box/settings.ini
+source /data/adb/rillproxy/settings.ini
+rillproxy_process() {
+  "$scripts_dir/rillproxy.control" pid 2>/dev/null
+}
 
-PROPFILE="/data/adb/modules/box_for_root/module.prop"
+PROPFILE="/data/adb/modules/rillproxy/module.prop"
 log_backup="false"
 
-box_check_logs() {
+rillproxy_check_logs() {
     ts=$(date '+%Y-%m-%d_%H-%M-%S')
     log Info "Cleaning and backing up logs"
 
     # Backup logs for each bin in bin_list
     if [ "${log_backup}" = "true" ]; then
       for bin in "${bin_name}"; do
-          log_file="${box_run}/${bin}.log"
+          log_file="${rillproxy_run}/${bin}.log"
           if [ -f "${log_file}" ]; then
-              mv "${log_file}" "${box_run}/${bin}_$ts.log.bak"
+              mv "${log_file}" "${rillproxy_run}/${bin}_$ts.log.bak"
               log Info "Backup: ${bin}.log → ${bin}_${ts}.log.bak"
           fi
       done
     fi
 
     # Remove specific unnecessary files
-    find "${box_run}" -maxdepth 1 -type f \( -name "root" -o -name "*.list" -o -name "*.inotify.log" \) -exec rm -f {} +
+    find "${rillproxy_run}" -maxdepth 1 -type f \( -name "root" -o -name "*.list" -o -name "*.inotify.log" \) -exec rm -f {} +
 
     # Remove old logs (>1 days)
-    find "${box_run}" -maxdepth 1 -type f \( -name "*.log" -o -name "*.bak" \) -mtime +1 -exec rm -f {} +
+    find "${rillproxy_run}" -maxdepth 1 -type f \( -name "*.log" -o -name "*.bak" \) -mtime +1 -exec rm -f {} +
 }
 
-box_bin_alive() {
-  local PID=$(<"${box_pid}" 2>/dev/null)
-  if ! kill -0 "$PID" >/dev/null; then
-    log Error "$(<"${box_run}/${bin_name}.log")"
-    log Error "${bin_name} service is not running."
-    log Error "please check ${bin_name}.log for more information."
-    log Error "killing stale pid $PID"
-    for bin in "${bin_list[@]}"; do
-      killall -15 "${bin}" >/dev/null || busybox pkill -15 "${bin}" >/dev/null 2>&1 
-    done
-    "${scripts_dir}/box.iptables" disable >/dev/null 2>&1
-    [ -f "${box_pid}" ] && rm -f "${box_pid}"
-    exit 1
-  else
-    return 0
-  fi
-}
-
-box_run_crontab() {
-  # Stop crond if it is running (optional)
-  pkill -f "busybox crond" >/dev/null 2>&1
+rillproxy_run_crontab() {
+  stop_cron
   # Prepare crontab
-  busybox crontab -c "${box_run}" -r
-  echo "# cron tasks for root" > "${box_run}/root"
+  busybox crontab -c "${rillproxy_run}" -r
+  echo "# cron tasks for root" > "${rillproxy_run}/root"
 
   if [ "${run_crontab}" = "true" ]; then
     log Debug "crond enable"
     if [ "$update_subscription" = "true" ] || [ "$update_geo" = "true" ]; then
       if [ -n "${interva_update}" ]; then
         log Debug "Crontab interval: ${interva_update}."
-        echo "${interva_update} ${scripts_dir}/box.tool geosub" >> "${box_run}/root"
+        echo "${interva_update} ${scripts_dir}/rillproxy.tool geosub" >> "${rillproxy_run}/root"
         log Info "${bin_name} geox updates: ${update_geo}."
         if [ "${bin_name}" = "clash" ]; then
           log Info "${bin_name} subscription update: ${update_subscription}."
@@ -72,10 +56,10 @@ box_run_crontab() {
         log Debug "Crontab interval is empty, skipping Geox & Subscription schedule setup."
       fi
     fi
-    cat "${box_dir}/crontab.cfg" >> "${box_run}/root"
-    chmod 0644 "${box_run}/root"
+    cat "${rillproxy_dir}/crontab.cfg" >> "${rillproxy_run}/root"
+    chmod 0644 "${rillproxy_run}/root"
     # start crond with the "-c" option and keep it in the background
-    nohup busybox crond -c "${box_run}" >/dev/null 2>&1 &
+    nohup busybox crond -c "${rillproxy_run}" >/dev/null 2>&1 &
   else
     log Info "crond disable"
   fi
@@ -102,38 +86,39 @@ xclash() {
   return 0
 }
 
-box_ownership() {
+rillproxy_ownership() {
   # Set ownership and permission of kernel directory
-  chown -R ${box_user_group} ${box_dir}
-  chmod -R 644 ${box_dir}/${bin_name}
+  chown -R ${rillproxy_user_group} ${rillproxy_dir}
+  find "$rillproxy_dir/$bin_name" -type d -exec chmod 0755 {} +
+  find "$rillproxy_dir/$bin_name" -type f -exec chmod 0644 {} +
 
-  chown ${box_user_group} ${bin_path}
+  chown ${rillproxy_user_group} ${bin_path}
   chmod 6755 ${bin_path}
 
-  chmod 0700 ${box_dir}/bin/yq
-  chmod 0700 ${box_dir}/bin/curl
+  chmod 0700 ${rillproxy_dir}/bin/yq
+  chmod 0700 ${rillproxy_dir}/bin/curl
 }
 
-box_permission() {
-  if [[ "${box_user_group}" == @(root:net_admin|0:3005) && -f "${bin_path}" ]]; then
+rillproxy_permission() {
+  if [[ "${rillproxy_user_group}" == @(root:net_admin|0:3005) && -f "${bin_path}" ]]; then
     # Set ownership and permission of kernel directory
-    box_ownership
+    rillproxy_ownership
     log Info "Using kernel in ${bin_path}."
   else
-    if  [[ "${box_user_group}" != @(root:net_admin|0:3005) ]]; then
-      log Error "does't support user_group [ $box_user_group ]"
-      sed -i "s/box_user_group=.*/box_user_group=\"root:net_admin\"/g" ${settings}
-      log Debug "automatically changed to [ root:net_admin ], restart box"
+    if  [[ "${rillproxy_user_group}" != @(root:net_admin|0:3005) ]]; then
+      log Error "does't support user_group [ $rillproxy_user_group ]"
+      sed -i "s/rillproxy_user_group=.*/rillproxy_user_group=\"root:net_admin\"/g" ${settings}
+      log Debug "automatically changed to [ root:net_admin ], restart rillproxy"
       exit 1
     fi
     log Error "Kernel [ ${bin_name} ] is missing."
     log Error "Please download the [ ${bin_name} ] kernel and place it in the ${bin_dir}/ directory."
-    log Debug "exec 'su -c /data/adb/box/scripts/box.tool upkernel' in terminal"
+    log Debug "exec 'su -c /data/adb/rillproxy/scripts/rillproxy.tool upkernel' in terminal"
     exit 1
   fi
 }
 
-box_check_bin() {
+rillproxy_check_bin() {
   if [ ! -x "${bin_path}" ]; then
     log Error "${bin_path} is not executable."
     exit 1
@@ -183,11 +168,11 @@ prepare_singbox() {
   # Check yq
   yq="yq"
   if ! command -v yq &>/dev/null; then
-    if [ ! -e "${box_dir}/bin/yq" ]; then
+    if [ ! -e "${rillproxy_dir}/bin/yq" ]; then
       log Debug "yq file not found, starting download from GitHub"
-      ${scripts_dir}/box.tool upyq
+      ${scripts_dir}/rillproxy.tool upyq
     fi
-    yq="${box_dir}/bin/yq"
+    yq="${rillproxy_dir}/bin/yq"
   fi
 
   # Set auto_detect_interface/auto_route
@@ -195,7 +180,7 @@ prepare_singbox() {
   ${yq} '(.inbounds[] | select(.type == "tun") | .auto_route) |= true' -i --output-format=json "${sing_config}"
 
   # Format sing-box configuration
-  if ${bin_path} format -w -D "${box_dir}/${bin_name}" -C "${box_dir}/${bin_name}" > "${box_run}/${bin_name}.log" 2>&1; then
+  if ${bin_path} format -w -D "${rillproxy_dir}/${bin_name}" -c "${sing_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
     # Set auto_route based on network_mode
     if [[ "${network_mode}" == @(mixed|tun) ]]; then
       # Check if "type" is "tun" in configuration
@@ -219,9 +204,9 @@ prepare_singbox() {
       fi
     else
       # Set auto_route to false for non-"tun" network_mode
-      sed -i 's/auto_route": true/auto_route": false/g' "${box_dir}/sing-box/"*.json
+      sed -i 's/auto_route": true/auto_route": false/g' "${sing_config}"
       # Set auto_detect_interface to false
-      sed -i 's/"auto_detect_interface": true/"auto_detect_interface": false/g' "${box_dir}/sing-box/"*.json
+      sed -i 's/"auto_detect_interface": true/"auto_detect_interface": false/g' "${sing_config}"
 
       # Check if "type" is "tproxy" in configuration
       if ! busybox grep -q '"type": "tproxy"' "${sing_config}"; then
@@ -239,7 +224,7 @@ prepare_singbox() {
       ${yq} 'del(.inbounds[] | select(.type == "tun"))' -i --output-format=json "${sing_config}"
 
       # Sync tproxy port in sing-box configuration
-      for file in "${box_dir}/sing-box/"*.json; do
+      for file in "${sing_config}"; do
         if busybox grep -q '"type": "tproxy"' "${file}"; then
           ${yq} '(.inbounds[] | select(.type == "tproxy") | .listen_port) = '"${tproxy_port}" -i --output-format=json "${file}"
         fi
@@ -271,15 +256,15 @@ prepare_singbox() {
       fi
 
       # Sync redir_port port in sing-box configuration
-      for file in "${box_dir}/sing-box/"*.json; do
+      for file in "${sing_config}"; do
         if busybox grep -q '"type": "redirect"' "${file}"; then
           ${yq} '(.inbounds[] | select(.type == "redirect") | .listen_port) = '"${redir_port}" -i --output-format=json "${file}"
         fi
       done
     fi
   else
-    log Error "$(<"${box_run}/${bin_name}.log")"
-    log Error "Configuration failed. Please check the ${box_run}/${bin_name}.log file."
+    log Error "$(<"${rillproxy_run}/${bin_name}.log")"
+    log Error "Configuration failed. Please check the ${rillproxy_run}/${bin_name}.log file."
     exit 1
   fi
 }
@@ -300,7 +285,7 @@ prepare_clash() {
   # write external_controller, if not in $clash_config
   clash_external_controller=$(busybox awk '!/^ *#/ && /external-controller: /{print $1}' "${clash_config}")
   if [ -z "${clash_external_controller}" ]; then
-    printf "\nexternal-controller: 0.0.0.0:9090" >> "${clash_config}"
+    printf "\nexternal-controller: 127.0.0.1:9090" >> "${clash_config}"
   fi
 
   # write external_ui, if not in $clash_config
@@ -402,7 +387,7 @@ prop_description() {
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | ⚠️ Your $bin_name configuration has an error, check the log for more details ] /g" "$PROPFILE"
 }
 
-box_run_bin() {
+rillproxy_run_bin() {
   log Info "client-list: [ ${bin_list[*]} ]"
   log Info "choose: ${bin_name}, start the service."
   ulimit -SHn 1000000
@@ -426,46 +411,46 @@ box_run_bin() {
           ;;
       esac
 
-      nohup busybox setuidgid "${box_user_group}" "${bin_path}" -c "${hysteria_config}" > "${bin_log}" 2>&1 &
+      nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" -c "${hysteria_config}" > "${bin_log}" 2>&1 &
       PID=$!
 
       sleep 1
 
       # Cek apakah proses benar-benar berjalan
       if kill -0 "${PID}" 2>/dev/null; then
-        echo -n "${PID}" > "${box_pid}"
+        echo -n "${PID}" > "${rillproxy_pid}"
       else
         prop_description
-        log Error "$(cat "${box_run}/${bin_name}.log")"
-        log Error "Configuration failed. Please check the log file: ${box_run}/${bin_name}.log"
+        log Error "$(cat "${rillproxy_run}/${bin_name}.log")"
+        log Error "Configuration failed. Please check the log file: ${rillproxy_run}/${bin_name}.log"
         exit 1
       fi
       ;;
     sing-box)
       prepare_singbox
-      if ${bin_path} check -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${box_run}/${bin_name}.log" 2>&1; then
-        nohup busybox setuidgid "${box_user_group}" "${bin_path}" run -D "${box_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1 &
+      if ${bin_path} check -D "${rillproxy_dir}/${bin_name}" -c "${sing_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
+        nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" run -D "${rillproxy_dir}/${bin_name}" -c "${sing_config}" > "${bin_log}" 2>&1 &
         PID=$!
-        echo -n $PID > "${box_pid}"
+        echo -n $PID > "${rillproxy_pid}"
         sleep 1
       else
         prop_description
-        log Error "$(<"${box_run}/${bin_name}.log")"
-        log Error "configuration failed. Please check the ${box_run}/${bin_name}.log file."
+        log Error "$(<"${rillproxy_run}/${bin_name}.log")"
+        log Error "configuration failed. Please check the ${rillproxy_run}/${bin_name}.log file."
         exit 1
       fi
       ;;
     clash)
       prepare_clash
-      if ${bin_path} -t -d "${box_dir}/${bin_name}" -f "${clash_config}" > "${box_run}/${bin_name}.log" 2>&1; then
-        nohup busybox setuidgid "${box_user_group}" "${bin_path}" -d "${box_dir}/${bin_name}" -f "${clash_config}" > "${bin_log}" 2>&1 &
+      if ${bin_path} -t -d "${rillproxy_dir}/${bin_name}" -f "${clash_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
+        nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" -d "${rillproxy_dir}/${bin_name}" -f "${clash_config}" > "${bin_log}" 2>&1 &
         PID=$!
-        echo -n $PID > "${box_pid}"
+        echo -n $PID > "${rillproxy_pid}"
         sleep 1
       else
         prop_description
-        log Error "$(<"${box_run}/${bin_name}.log")"
-        log Error "configuration failed. Please check the ${box_run}/${bin_name}.log file."
+        log Error "$(<"${rillproxy_run}/${bin_name}.log")"
+        log Error "configuration failed. Please check the ${rillproxy_run}/${bin_name}.log file."
         exit 1
       fi
       ;;
@@ -482,24 +467,24 @@ box_run_bin() {
       else
         # sync port
         if [[ "${xray_config}" == *.yaml ]]; then
-          ${box_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | .port) = '"${tproxy_port}"'' -i --output-format=yaml "${xray_config}" >/dev/null 2>&1
+          ${rillproxy_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | .port) = '"${tproxy_port}"'' -i --output-format=yaml "${xray_config}" >/dev/null 2>&1
         elif [[ "${xray_config}" == *.json ]]; then
-          ${box_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | select(.tag == "tproxy-in") | .port) = '"${tproxy_port}" -i --output-format=json "${xray_config}" >/dev/null 2>&1
+          ${rillproxy_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | select(.tag == "tproxy-in") | .port) = '"${tproxy_port}" -i --output-format=json "${xray_config}" >/dev/null 2>&1
         fi
         log Info "Configuration file located in ${xray_config}"
       fi
 
       # run xray
-      export XRAY_LOCATION_ASSET="${box_dir}/${bin_name}"
-      if ${bin_path} -test -confdir "${box_dir}/${bin_name}" > "${box_run}/${bin_name}.log" 2>&1; then
-        nohup busybox setuidgid "${box_user_group}" "${bin_path}" run -confdir "${box_dir}/${bin_name}" > "${bin_log}" 2>&1 &
+      export XRAY_LOCATION_ASSET="${rillproxy_dir}/${bin_name}"
+      if ${bin_path} -test -config "${xray_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
+        nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" run -config "${xray_config}" > "${bin_log}" 2>&1 &
         PID=$!
-        echo -n $PID > "${box_pid}"
+        echo -n $PID > "${rillproxy_pid}"
         sleep 1
       else
         prop_description
-        log Error "$(<"${box_run}/${bin_name}.log")"
-        log Error "configuration failed. Please check the ${box_run}/${bin_name}.log file."
+        log Error "$(<"${rillproxy_run}/${bin_name}.log")"
+        log Error "configuration failed. Please check the ${rillproxy_run}/${bin_name}.log file."
         exit 1
       fi
       ;;
@@ -516,24 +501,24 @@ box_run_bin() {
       else
         # sync port
         if [[ "${v2fly_config}" == *.yaml ]]; then
-          ${box_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | .port) = '"${tproxy_port}"'' -i --output-format=yaml "${v2fly_config}" >/dev/null 2>&1
+          ${rillproxy_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | .port) = '"${tproxy_port}"'' -i --output-format=yaml "${v2fly_config}" >/dev/null 2>&1
         elif [[ "${v2fly_config}" == *.json ]]; then
-          ${box_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | select(.tag == "tproxy-in") | .port) = '"${tproxy_port}" -i --output-format=json "${v2fly_config}" >/dev/null 2>&1
+          ${rillproxy_dir}/bin/yq '(.inbounds[] | select(.protocol == "dokodemo-door") | select(.tag == "tproxy-in") | .port) = '"${tproxy_port}" -i --output-format=json "${v2fly_config}" >/dev/null 2>&1
         fi
         log Info "Configuration file located in ${v2fly_config}"
       fi
 
       # run v2ray
-      export V2RAY_LOCATION_ASSET="${box_dir}/${bin_name}"
-      if ${bin_path} test -d "${box_dir}/${bin_name}" > "${box_run}/${bin_name}.log" 2>&1; then
-        nohup busybox setuidgid "${box_user_group}" "${bin_path}" run -d "${box_dir}/${bin_name}" > "${bin_log}" 2>&1 &
+      export V2RAY_LOCATION_ASSET="${rillproxy_dir}/${bin_name}"
+      if ${bin_path} test -c "${v2fly_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
+        nohup busybox setuidgid "${rillproxy_user_group}" "${bin_path}" run -c "${v2fly_config}" > "${bin_log}" 2>&1 &
         PID=$!
-        echo -n $PID > "${box_pid}"
+        echo -n $PID > "${rillproxy_pid}"
         sleep 1
       else
         prop_description
-        log Error "$(<"${box_run}/${bin_name}.log")"
-        log Error "configuration failed. Please check the ${box_run}/${bin_name}.log file."
+        log Error "$(<"${rillproxy_run}/${bin_name}.log")"
+        log Error "configuration failed. Please check the ${rillproxy_run}/${bin_name}.log file."
         exit 1
       fi
       ;;
@@ -544,13 +529,13 @@ box_run_bin() {
   esac
 }
 
-box_cgroup() {
+rillproxy_cgroup() {
   set_cgroup_config() {
     local cgroup_attr="$1"
     local cgroup_value="$2"
 
     if [ "${cgroup_value}" = "true" ]; then
-      if ${scripts_dir}/box.tool "${cgroup_attr}"; then
+      if ${scripts_dir}/rillproxy.tool "${cgroup_attr}"; then
         true
       else
         log Warning "failed to enable ${cgroup_attr} for ${bin_name}."
@@ -566,16 +551,11 @@ box_cgroup() {
 
 # Function to display the usage of a binary
 # This script retrieves information about a running binary process and logs it to a log file.
-box_bin_status() {
-  # Get the process ID of the binary
-  local PID=$(busybox pidof ${bin_name})
+rillproxy_bin_status() {
+  local PID
+  PID=$(rillproxy_process) || return 1
 
-  if [ -z "$PID" ]; then
-    log Error "${bin_name} is not running."
-    return 1
-  fi
-
-  stack=$(if [ "${bin_name}" != "clash" ]; then find "/data/adb/box/sing-box" -type f -name "*.json" -exec busybox awk -F'"' '/"stack"/{print $4}' {} +; else busybox awk '!/^ *#/ && /stack: / { print $2;found=1; exit}' "${clash_config}"; fi)
+  stack=$(if [ "${bin_name}" != "clash" ]; then find "/data/adb/rillproxy/sing-box" -type f -name "*.json" -exec busybox awk -F'"' '/"stack"/{print $4}' {} +; else busybox awk '!/^ *#/ && /stack: / { print $2;found=1; exit}' "${clash_config}"; fi)
   TOAST=1 log Info "${bin_name} service is running."
 
   log Info "proxy: ${proxy_mode} + network: ${network_mode} + $(if [[ "${network_mode}" == @(mixed|tun) ]]; then echo "stack: ${stack}"; fi)"
@@ -633,55 +613,28 @@ box_bin_status() {
   localDNS=($(dumpsys connectivity | awk -F'[ ,]' '/DnsAddresses:/ { for (i=1; i<=NF; i++) if ($i ~ /^\/.*$/) print substr($i, 2) }' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u))
   log Info "local DNS: ${localDNS[*]}"
 
-  # Save the process ID to the pid file
-  if [ -n "$PID" ]; then
-    sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | ⭕ $bin_name service is running!!! ] /g" "$PROPFILE"
-    echo -n "$PID" > "${box_pid}"
-  fi
 }
 
-start_box() {
+start_rillproxy() {
   # Clear the log file and add the timestamp and delimiter
-  # cd /data/adb/box/bin; chmod 755 *
+  # cd /data/adb/rillproxy/bin; chmod 755 *
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | ⚠️ Module is working! but no service is running ] /g" "$PROPFILE"
 
-  echo -n "" > "${box_log}"
-  box_version=$(busybox awk '!/^ *#/ && /version=/ { print $0 }' "/data/adb/modules/box_for_root/module.prop" 2>/dev/null)
+  echo -n "" > "${rillproxy_log}"
+  rillproxy_version=$(busybox awk '!/^ *#/ && /version=/ { print $0 }' "/data/adb/modules/rillproxy/module.prop" 2>/dev/null)
 
   if [ -t 1 ]; then
     echo -e "${yellow}$(getprop persist.sys.timezone) $(date)${normal}"
     echo -e "${yellow}$(getprop gsm.sim.operator.alpha) $(getprop gsm.network.type)${normal}"
-    echo -e "${yellow}${box_version}($(getprop ro.product.cpu.abi))${normal}"
+    echo -e "${yellow}${rillproxy_version}($(getprop ro.product.cpu.abi))${normal}"
     echo -e "${white}━━━━━━━━━━━━━━━━━━${normal}"
   else
     {
       echo "$(getprop persist.sys.timezone) $(date)"
       echo "$(getprop gsm.sim.operator.alpha) $(getprop gsm.network.type)"
-      echo "${box_version}($(getprop ro.product.cpu.abi))"
+      echo "${rillproxy_version}($(getprop ro.product.cpu.abi))"
       echo "━━━━━━━━━━━━━━━━━━"
-    } | tee -a "${box_log}" >/dev/null 2>&1
-  fi
-
-  # Update iptables if bin_name is still running
-  # PIDS=("clash" "xray" "sing-box" "v2fly")
-  PIDS=("${bin_list[@]}")
-  PID=""
-  i=0
-
-  while [ -z "$PID" ] && [ "$i" -lt "${#PIDS[@]}" ]; do
-    PID=$(busybox pidof "${PIDS[$i]}")
-    i=$((i+1))
-  done
-
-  if [ -n "$PID" ]; then
-    pid_name="${box_dir}/run/pid_name.txt"
-    ps -p $PID -o comm= > "${pid_name}"
-    sed -i '/^[[:space:]]*$/d' "${pid_name}"
-    log Debug "$(<"${pid_name}")(PID: $PID) service is still running, auto restart BOX."
-    rm -f "${pid_name}"
-    stop_box
-    start_box && "${scripts_dir}/box.iptables" renew
-    exit 1
+    } | tee -a "${rillproxy_log}" >/dev/null 2>&1
   fi
 
   # Checks if bin_name is defined
@@ -698,16 +651,6 @@ start_box() {
       ;;
   esac
 
-  # apk manager check
-  # versionName=$(dumpsys package xyz.chz.bfm | grep versionName | busybox awk -F '=' '{print $2}' | sed 's/-.*//')
-  # if [[ -n "${versionName}" && $(echo "${versionName}" | busybox awk '{print ($1 < 1.13)}') -eq 1 ]]; then
-    # log Error "Update BFR Manager Apps, Use version 1.13.+"
-    # log Error "current version: ${versionName}"
-    # exit 1
-  # else
-    # [ -n "${versionName}" ] && log Info "BFR Manager: ${versionName}"
-  # fi
-
   # busybox check
   busybox_code=$(busybox | busybox grep -oE '[0-9.]*' | head -n 1)
   if [ "$(echo "${busybox_code}" | busybox awk -F. '{printf "%03d%03d%03d\n", $1, $2, $3}')" -lt "$(echo "1.36.1" | busybox awk -F. '{printf "%03d%03d%03d\n", $1, $2, $3}')" ]; then
@@ -717,18 +660,10 @@ start_box() {
     log Info "Current $(which busybox) v${busybox_code}"
   fi
 
-  # Check permissions, check for bin existence, delete old logs, create a TUN if necessary, run box, and wait for 1 second
-  box_permission
-  box_check_bin
-  box_check_logs
-
-  # Execute the create_tun_link functions
-  # if [[ "${network_mode}" == @(mixed|tun) ]]; then
-    # create_tun_link
-  # fi
-
-  # Execute box_run_crontab if run_crontab is not equal to "false"
-  [ "${run_crontab}" = "true" ] && box_run_crontab || log Info "crontab disabled."
+  # Check permissions, check for bin existence, delete old logs, create a TUN if necessary, run rillproxy, and wait for 1 second
+  rillproxy_permission
+  rillproxy_check_bin
+  rillproxy_check_logs
 
   if [ -z "${proxy_mode}" ]; then
     M1=$(busybox awk '!/^ *#/ && /mode:/{print $0}' "${pkg_config}")
@@ -736,102 +671,29 @@ start_box() {
     log Debug "prox mode is empty, add mode:white in ${pkg_config}"
   fi
 
-  # Execute the box_cgroup, box_run_bin, box_detected_port, box_bin_alive,box_bin_status functions
-  box_run_bin
-  box_cgroup
-
-  count=0
-  while [ $count -le 10 ]; do
-    sleep 0.17
-    box_bin_alive || break
-    count=$((count + 1))
-  done
-  box_bin_status
-
-  # OOM Killer
-  # box_pid=$(cat ${box_pid})
-  # # Setting oom_adj
-  # echo -17 > /proc/$box_pid/oom_adj
-  # if [ $? -eq 0 ]; then
-    # log Info "set oom_adj for PID $box_pid to -17"
-  # else
-    # log Error "failed to set oom_adj for PID $box_pid"
-  # fi
-  # # Setting process priorities
-  # renice -n -20 -p $box_pid
-  # if [ $? -eq 0 ]; then
-    # log Info "set priority for PID $box_pid to -20"
-  # else
-    # log Error "failed to set priority for PID $box_pid"
-  # fi
-
-  true
+  rillproxy_run_bin
+  rillproxy_cgroup
+  # Each launcher has already waited one second. Check once more after settling.
+  sleep 1
+  if ! rillproxy_process >/dev/null; then
+    log Error "Core exited or PID could not be verified. Check $bin_log"
+    return 1
+  fi
+  [ "$run_crontab" = true ] && rillproxy_run_crontab
+  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | $bin_name running ] /g" "$PROPFILE"
+  log Info "$bin_name started."
 }
 
-stop_box() {
+stop_rillproxy() {
   stop_cron
-  # Kill each binary using a loop
-  for bin in "${bin_list[@]}"; do
-    # Check if the binary is running using pgrep
-    if busybox pgrep "${bin}" >/dev/null; then
-      # Use `busybox pkill` to kill the binary with signal 15, otherwise use `killall`.
-      if busybox pkill -15 "${bin}" >/dev/null; then
-        : # Do nothing if busybox pkill is successful
-      else
-        killall -15 "${bin}" >/dev/null || kill -15 "$(busybox pidof "${bin}")" >/dev/null 2>&1
-      fi
-    fi
-  done
-  # Check if the binary has stopped
-  sleep 0.5
-  if ! busybox pidof "${bin_name}" >/dev/null; then
-    # Delete the `box.pid` file if it exists
-    if [ -f "${box_pid}" ]; then
-      rm -f "${box_pid}"
-    fi
-    log Warning "${bin_name} shutting down, service is stopped."
-    TOAST=1 log Warning "${bin_name} disconnected."
-
-    [ -t 1 ] && echo -e "${white}━━━━━━━━━━━━━━━━━━${normal}"
-  else
-    log Warning "${bin_name} Not stopped; may still be shutting down or failed to shut down."
-    force_stop
-  fi
-
-  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | ❌ $bin_name shutting down, service is stopped !!! ] /g" "$PROPFILE"
+  "$scripts_dir/rillproxy.control" terminate || return 1
+  sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | $bin_name stopped ] /g" "$PROPFILE"
+  TOAST=1 log Info "$bin_name stopped."
 }
 
 stop_cron() {
-# Stop crond with pkill
-if ! busybox pkill -f "busybox crond" >/dev/null; then
-  # If pkill fails, find and kill the process
-  cronkill=$(busybox pgrep -f "crond -c ${box_run}")
-  for cron in ${cronkill[@]}; do
-    kill -15 "${cron}" >/dev/null 2>&1
-  done
-fi
-}
-
-force_stop() {
-  # try forcing it to shut down.
-  log Warning "try forcing it to shut down."
-  for bin in "${bin_list[@]}"; do
-    # Use `busybox pkill` to kill the binary with signal 9, otherwise use `killall`.
-    if busybox pkill -9 "${bin}"; then
-      : # Do nothing if busybox pkill is successful
-    else
-      if command -v killall >/dev/null; then
-        killall -9 "${bin}" >/dev/null || true
-      else
-        pkill -9 "${bin}" >/dev/null || true
-      fi
-    fi
-  done
-  sleep 0.5
-  if ! busybox pidof "${bin_name}" >/dev/null; then
-    log Warning "done, YOU can sleep peacefully."
-    rm -f "${box_pid}"
-  fi
+  # Only the scheduler using this module's spool belongs to RillProxy.
+  busybox pkill -f "(^|/)busybox crond -c $rillproxy_run$|^crond -c $rillproxy_run$" 2>/dev/null || :
 }
 
 # Check whether busybox is installed or not on the system using command -v
@@ -840,30 +702,23 @@ if ! command -v busybox &> /dev/null; then
   exit 1
 fi
 
-if command -v ksud &>/dev/null; then
- $scripts_dir/box.tool webroot >/dev/null 2>&1
-fi
-
 case "$1" in
   start)
-    stop_box >/dev/null 2>&1
-    start_box
+    stop_rillproxy >/dev/null 2>&1 && start_rillproxy
     ;;
   stop)
-    stop_box
+    stop_rillproxy
     ;;
   restart)
-    "${scripts_dir}/box.iptables" disable && stop_box
-    sleep 0.5
-    start_box && "${scripts_dir}/box.iptables" renew
+    exec "$scripts_dir/rillproxy.control" restart
     ;;
   status)
-    if busybox pidof "${bin_name}" >/dev/null; then
+    if rillproxy_process >/dev/null; then
       case "${bin_name}" in
         clash) echo "${yellow}$("${bin_path}" -v)${normal}";;
         *) echo "${yellow}$("${bin_path}" version)${normal}";;
       esac
-      box_bin_status
+      rillproxy_bin_status
     else
       log Warning "${bin_name} shutting down, service is stopped."
     fi
@@ -872,7 +727,7 @@ case "$1" in
     run_crontab="true"
     stop_cron
     sleep 0.5
-    box_run_crontab
+    rillproxy_run_crontab
     ;;
   kcron)
     stop_cron

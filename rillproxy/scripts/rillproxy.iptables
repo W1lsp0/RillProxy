@@ -1,0 +1,674 @@
+#!/system/bin/sh
+# Validate settings.ini
+if ! /system/bin/sh -n /data/adb/rillproxy/settings.ini 2>"/data/adb/rillproxy/run/settings_err.log"; then
+  echo "Err: settings.ini contains a syntax error" | tee -a "/data/adb/rillproxy/run/settings_err.log"
+  exit 1
+fi
+
+scripts_dir="${0%/*}"
+source /data/adb/rillproxy/settings.ini
+
+fwmark="16777216/16777216"
+table="2024"
+pref="100"
+# disable or enable QUIC using iptables rules. Note that this may cause some websites to become inaccessible.
+quic="enable"
+clash_dns_forward="enable"
+fake_ip_range=""
+
+# ex: 7.1.1
+buildVersion=$(getprop ro.build.version.release)
+minBuildVersion="11"
+IPV="iptables" # Default
+IP6V="ip6tables" # Default
+# ex: 7.1.1 -> 7
+buildVersionMajor=${buildVersion%%.*}
+if [ "$buildVersionMajor" -ge "$minBuildVersion" ]; then
+  IPV="iptables -w 100"
+  IP6V="ip6tables -w 100"
+fi
+
+case "${bin_name}" in
+  "clash")
+    clash_mode=$(busybox awk '!/^ *#/ && /mode: / { print $2;found=1; exit } END{ if(!found) print "rules" }' "${clash_config}" 2>/dev/null)
+
+    clash_enhanced_mode=$(busybox awk '!/^ *#/ && /enhanced-mode: / { print $2;found=1; exit } END{ if(!found) print "fake-ip" }' "${clash_config}" 2>/dev/null)
+
+    fake_ip_range=$(busybox awk '!/^ *#/ && /fake-ip-range:/ { print $2; found=1; exit } END { if (!found) print "198.18.0.1/16" }' "${clash_config}" 2>/dev/null)
+
+    clash_dns_port=$(sed -n '/^dns:/,/^[^ ]/p' "${clash_config}" | grep -E '^[^#]*listen:.*:[0-9]+' | grep -Eo '[0-9]+' | tail -n 1)
+    clash_dns_port=${clash_dns_port:-1053}
+
+    if [[ "${network_mode}" == @(mixed|tun) ]]; then
+      tun_device=$(busybox awk '!/^ *#/ && /device: / { print $2;found=1; exit } END{ if(!found) print "meta" }' "${clash_config}" 2>/dev/null)
+    fi
+    ;;
+  "sing-box")
+    if [[ "${network_mode}" == @(mixed|tun) ]]; then
+      tun_device=$(find "${rillproxy_dir}/sing-box/" -maxdepth 1 -type f -name "*.json" -exec busybox grep -oE '"interface_name": "[^"]*' {} + | busybox awk -F'"' '{print $4}' 2>/dev/null | head -n 1)
+
+      if [ -z "$tun_device" ]; then
+        tun_device="tun0"
+      fi
+    fi
+
+    fake_ip_range=$(find ${rillproxy_dir}/sing-box/ -maxdepth 1 -type f -name "*.json" -exec busybox awk -F'"' '/inet4_range/ {print $4}' {} +)
+    fake_ip6_range=$(find ${rillproxy_dir}/sing-box/ -maxdepth 1 -type f -name "*.json" -exec busybox awk -F'"' '/inet6_range/ {print $4}' {} +)
+    ;;
+  "hysteria")
+    case "${network_mode}" in
+      redirect|tproxy|enhance)
+        true # do nothing
+        ;;
+      *)
+        log Warning "$bin_name does not support network_mode: $network_mode, return to TProxy"
+        sed -i 's/\(network_mode=\)\"[^\"]*\"/\1"tproxy"/g' ${settings}
+        ;;
+    esac
+    ;;
+  "xray" | "v2fly")
+    if [[ "${network_mode}" != "tproxy" ]]; then
+      log Warning "$bin_name does not support network_mode: $network_mode, return to TProxy"
+      sed -i 's/\(network_mode=\)\"[^\"]*\"/\1"tproxy"/g' ${settings}
+    fi
+    ;;
+  *)
+    log Error "<${bin_name}> unknown binary."
+    exit 1
+    ;;
+esac
+
+rillproxy_etc() {
+  case "${bin_name}" in
+    clash)
+      log Debug "enhanced-mode: $clash_enhanced_mode, fake-ip-range: $fake_ip_range, listen-port: $clash_dns_port, mode: $clash_mode"
+      ;;
+    sing-box)
+      if [ -n "${fake_ip_range}" ] && [ "${bin_name}" = "sing-box" ]; then
+        log Debug "fake-ip-range: ${fake_ip_range}, ${fake_ip6_range}"
+      fi
+      ;;
+    *) 
+      true 
+      ;;
+  esac
+  if [[ "${network_mode}" == @(mixed|tun) ]]; then
+    log Info "tun device: ($tun_device)"
+  fi
+}
+
+probe_user_group() {
+  if PID=$("$scripts_dir/rillproxy.control" pid 2>/dev/null); then
+    rillproxy_user=$(stat -c %U /proc/$PID)
+    rillproxy_group=$(stat -c %G /proc/$PID)
+    return 0
+  else
+    IFS=':' read -r rillproxy_user rillproxy_group <<< "${rillproxy_user_group}"
+    return 1
+  fi
+}
+
+disable_ipv6() {
+  sysctl -w net.ipv4.ip_forward=1
+  sysctl -w net.ipv6.conf.all.forwarding=0
+
+  sysctl -w net.ipv6.conf.all.accept_ra=0
+  sysctl -w net.ipv6.conf.wlan0.accept_ra=0
+  sysctl -w net.ipv6.conf.all.disable_ipv6=1
+  sysctl -w net.ipv6.conf.default.disable_ipv6=1
+  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=1
+
+  # add: block Askes ipv6 completely
+  ip -6 rule add unreachable pref "${pref}"
+} >/dev/null 2>&1
+
+ipv6_enable() {
+  sysctl -w net.ipv4.ip_forward=1
+  sysctl -w net.ipv6.conf.all.forwarding=1
+
+  sysctl -w net.ipv6.conf.all.accept_ra=2
+  sysctl -w net.ipv6.conf.wlan0.accept_ra=2
+  sysctl -w net.ipv6.conf.all.disable_ipv6=0
+  sysctl -w net.ipv6.conf.default.disable_ipv6=0
+  sysctl -w net.ipv6.conf.wlan0.disable_ipv6=0
+
+  # del: block Askes ipv6 completely
+  ip -6 rule del unreachable pref "${pref}"
+
+  # add: blocks all outgoing IPv6 traffic using the UDP protocol to port 53, effectively preventing DNS queries over IPv6.
+  $IP6V -A OUTPUT -p udp --destination-port 53 -j DROP
+} >/dev/null 2>&1
+
+intranet=(
+  0.0.0.0/8
+  10.0.0.0/8
+  100.64.0.0/10
+  127.0.0.0/8
+  169.254.0.0/16
+  172.16.0.0/12
+  192.0.0.0/24
+  192.0.2.0/24
+  192.88.99.0/24
+  192.168.0.0/16
+  198.51.100.0/24
+  203.0.113.0/24
+  224.0.0.0/4
+  240.0.0.0/4
+  255.0.0.0/4
+  255.255.255.0/24
+  255.255.255.255/32
+)
+# The use of 100.0.0.0/8 instead of 100.64.0.0/10 is purely due to a mistake by China Telecom's service provider, and you can change it back.
+intranet+=($(ip -4 a | busybox awk '/inet/ {print $2}' | busybox grep -vE "^127.0.0.1"))
+
+intranet6=(
+  ::/128
+  ::1/128
+  ::ffff:0:0/96
+  100::/64
+  64:ff9b::/96
+  2001::/32
+  2001:10::/28
+  2001:20::/28
+  2001:db8::/32
+  2002::/16
+  fc00::/7
+  fe80::/10
+  ff00::/8
+)
+intranet6+=($(ip -6 a | busybox awk '/inet6/ {print $2}' | busybox grep -vE "^fe80|^::1|^fd00"))
+
+probe_tun_device() {
+  busybox ifconfig | grep -q "${tun_device}" || return 1
+}
+
+forward() {
+  local action=$1
+
+  # ${iptables} -t nat ${action} POSTROUTING -o ${tun_device} -j MASQUERADE
+  [ -n "$tun_device" ] || return 1
+  ${iptables} "$action" FORWARD -i "$tun_device" -j ACCEPT || [ "$action" = -D ] || return 1
+  ${iptables} "$action" FORWARD -o "$tun_device" -j ACCEPT || return 1
+  [ "$action" = -I ] || return 0
+
+  sysctl -w net.ipv4.ip_forward=1
+  sysctl -w net.ipv4.conf.default.rp_filter=2
+  sysctl -w net.ipv4.conf.all.rp_filter=2
+
+} >/dev/null 2>&1
+
+start_redirect() {
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -t nat -N RILLPROXY_EXTERNAL
+    ${iptables} -t nat -F RILLPROXY_EXTERNAL || return 1
+    ${iptables} -t nat -N RILLPROXY_LOCAL
+    ${iptables} -t nat -F RILLPROXY_LOCAL || return 1
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    if [ "${bin_name}" = "clash" ]; then
+      ${iptables} -t nat -A RILLPROXY_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${clash_dns_port}" || return 1
+      ${iptables} -t nat -A RILLPROXY_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${clash_dns_port}" || return 1
+    # else
+      #  Other types of inbound should be added here to receive DNS traffic instead of sniffing
+      # ${iptables} -t nat -A RILLPROXY_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${redir_port}"
+      # ${iptables} -t nat -A RILLPROXY_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${redir_port}"
+    fi
+
+    # Fix ICMP (ping). This does not guarantee that the ping result is valid. Just that it returns a result
+    # if [[ "${bin_name}" == @(clash|sing-box) ]]; then
+      # if [ -n "${fake_ip_range}" ]; then
+        # ${iptables} -t nat -A RILLPROXY_EXTERNAL -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+        # ${iptables} -t nat -A RILLPROXY_LOCAL -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+      # fi
+    # fi
+
+    ${iptables} -t nat -N LOCAL_IP_V4
+    ${iptables} -t nat -F LOCAL_IP_V4 || return 1
+    
+    for subnet in ${intranet[@]} ; do
+      ${iptables} -t nat -A RILLPROXY_EXTERNAL -d ${subnet} -j RETURN || return 1
+      ${iptables} -t nat -A RILLPROXY_LOCAL -d ${subnet} -j RETURN || return 1
+    done
+    
+    ${iptables} -t nat -A RILLPROXY_EXTERNAL -j LOCAL_IP_V4 || return 1
+    ${iptables} -t nat -A RILLPROXY_LOCAL -j LOCAL_IP_V4 || return 1
+
+    ${iptables} -t nat -A RILLPROXY_EXTERNAL -p tcp -i lo -j REDIRECT --to-ports "${redir_port}" || return 1
+
+    if [ "${ap_list}" != "" ]; then
+      for ap in "${ap_list[@]}"; do
+        ${iptables} -t nat -A RILLPROXY_EXTERNAL -p tcp -i "${ap}" -j REDIRECT --to-ports "${redir_port}" || return 1
+      done
+        [ ${network_mode} = "enhance" ] || log Info "${ap_list[*]} transparent proxy."
+    fi
+
+    ${iptables} -t nat -I PREROUTING -j RILLPROXY_EXTERNAL || return 1
+    ${iptables} -t nat -I RILLPROXY_LOCAL -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -j RETURN || return 1
+
+    if [ "${ignore_out_list}" != "" ]; then
+      for ignore in "${ignore_out_list[@]}"; do
+        ${iptables} -t nat -A RILLPROXY_LOCAL -o "${ignore}" -j RETURN || return 1
+      done
+      [ ${network_mode} = "enhance" ] || log Info "${ignore_out_list[*]} ignore transparent proxy."
+    fi
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    case "${proxy_mode}" in
+      blacklist|black)
+        if [ ! -s "$uid_list" ] ; then
+          ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}" || return 1
+          [ ${network_mode} = "enhance" ] || log Info "Transparent proxy for all apps."
+        else
+          while read -r appid; do
+            ${iptables} -t nat -I RILLPROXY_LOCAL 2 -m owner --uid-owner "${appid}" -j RETURN || return 1
+          done < "${uid_list[@]}"
+          ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}" || return 1
+          [ ${network_mode} = "enhance" ] || log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) no transparent proxy."
+        fi
+
+        if [ "${gid_list}" != "" ] ; then
+          for gid in ${gid_list[@]} ; do
+            ${iptables} -t nat -I RILLPROXY_LOCAL 2 -m owner --gid-owner ${gid} -j RETURN || return 1
+          done
+          [ ${network_mode} = "enhance" ] || {
+            [ "${iptables}" = "$IPV" ] &&  log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) no transparent proxy."
+          }
+        fi
+        ;;
+      whitelist|white)
+        if [ ! -s "$uid_list" ]; then
+          log Warning "No matching app UIDs in whitelist"
+        else
+          while read -r appid; do
+            ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner "${appid}" -j REDIRECT --to-ports "${redir_port}" || return 1
+          done < "${uid_list[@]}"
+          ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 0 -j REDIRECT --to-ports "${redir_port}" || return 1
+          ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 1052 -j REDIRECT --to-ports "${redir_port}" || return 1
+          [ ${network_mode} = "enhance" ] || log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) transparent proxy."
+        fi
+
+        if [ "${gid_list}" != "" ] ; then
+          for gid in ${gid_list[@]} ; do
+            ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -m owner --gid-owner ${gid} -j REDIRECT --to-ports ${redir_port} || return 1
+          done
+          [ ${network_mode} = "enhance" ] || [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) transparent proxy."
+        fi
+        ;;
+      *)
+        log Warning "proxy mode: ${proxy_mode} < error."
+        ${iptables} -t nat -A RILLPROXY_LOCAL -p tcp -j REDIRECT --to-ports "${redir_port}" || return 1
+        [ ${network_mode} = "enhance" ] || log Info "Transparent proxy for all apps."
+        ;;
+    esac
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -t nat -I OUTPUT -j RILLPROXY_LOCAL || return 1
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -A OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${redir_port}" -j REJECT || return 1
+  else
+    ${iptables} -A OUTPUT -d ::1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${redir_port}" -j REJECT || return 1
+  fi
+}
+
+stop_redirect() {
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -t nat -D PREROUTING -j RILLPROXY_EXTERNAL
+    ${iptables} -t nat -D OUTPUT -j RILLPROXY_LOCAL
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -D OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${redir_port}" -j REJECT
+    ${iptables} -D OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner 0:3005 -m tcp --dport "${redir_port}" -j REJECT
+  else
+    ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${redir_port}" -j REJECT
+    ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner 0:3005 -m tcp --dport "${redir_port}" -j REJECT
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    # ${iptables} -t nat -D RILLPROXY_EXTERNAL -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+    # ${iptables} -t nat -D RILLPROXY_LOCAL -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+    ${iptables} -t nat -F RILLPROXY_EXTERNAL
+    ${iptables} -t nat -X RILLPROXY_EXTERNAL
+    ${iptables} -t nat -F RILLPROXY_LOCAL
+    ${iptables} -t nat -X RILLPROXY_LOCAL
+    ${iptables} -t nat -F LOCAL_IP_V4
+    ${iptables} -t nat -X LOCAL_IP_V4
+  fi
+}
+
+start_tproxy() {
+  if [ "${iptables}" = "$IPV" ]; then
+    ip rule add fwmark "${fwmark}" table "${table}" pref "${pref}" || return 1
+    ip route add local default dev lo table "${table}" || return 1
+  else
+    ip -6 rule add fwmark "${fwmark}" table "${table}" pref "${pref}" || return 1
+    ip -6 route add local default dev lo table "${table}" || return 1
+  fi
+
+  ${iptables} -t mangle -N RILLPROXY_EXTERNAL >/dev/null 2>&1
+  ${iptables} -t mangle -F RILLPROXY_EXTERNAL >/dev/null 2>&1 || return 1
+
+  # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -m mark --mark ${routing_mark} -j RETURN
+
+  # Bypass other if, notice: Some interface is named with r_ / oem / nm_ / qcom_, it might need more complicated solution.
+  # ${iptables} -t mangle -I RILLPROXY_EXTERNAL -i rmnet_data+ -j RETURN
+  # ${iptables} -t mangle -I RILLPROXY_EXTERNAL -i ccmni+ -j RETURN
+
+  if [ "${clash_dns_forward}" = "enable" ] && [[ "${bin_name}" == @(clash|hysteria) ]] ; then
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j RETURN || return 1
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp --dport 53 -j RETURN || return 1
+  else
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp --dport 53 -j TPROXY --on-port ${tproxy_port} --tproxy-mark ${fwmark} || return 1
+  fi
+
+  # Skip traffic already handled by TProxy
+  # If the interface of the default route has a public IPv4 or IPv6 address assigned by the ISP, omitting these rules will result in abnormal proxy behavior for local traffic'
+  # [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -m socket --transparent -j MARK --set-xmark ${fwmark}
+  # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -m socket --transparent -j MARK --set-xmark ${fwmark}
+  # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -m socket -j RETURN
+
+  # Bypass intranet, run `su -c 'zcat /proc/config.gz | grep -i addrtype'` to check compatibility
+  # ${iptables} -t mangle -A RILLPROXY_EXTERNAL -m addrtype --dst-type LOCAL -j RETURN
+  if [ "${iptables}" = "$IPV" ]; then
+    for subnet in ${intranet[@]} ; do
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -d ${subnet} -j RETURN || return 1
+    done
+    ${iptables} -t mangle -N LOCAL_IP_V4
+    ${iptables} -t mangle -F LOCAL_IP_V4 || return 1
+    ${iptables} -t mangle -A RILLPROXY_EXTERNAL -j LOCAL_IP_V4 || return 1
+  else
+    for subnet6 in ${intranet6[@]} ; do
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -d ${subnet6} -j RETURN || return 1
+    done
+    ${iptables} -t mangle -N LOCAL_IP_V6
+    ${iptables} -t mangle -F LOCAL_IP_V6 || return 1
+    ${iptables} -t mangle -A RILLPROXY_EXTERNAL -j LOCAL_IP_V6 || return 1
+  fi
+
+  [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+  ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+
+  # Allow ap interface, Notice: Old android device may only have one wlan interface. Some new android device have multiple wlan interface like wlan0(for internet), wlan1(for AP), loop through the access point list
+  if [ "${ap_list}" != "" ]; then
+    for ap in ${ap_list[@]} ; do
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i "${ap}" -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+      ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i "${ap}" -j TPROXY --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+    done
+    [ "${iptables}" = "$IPV" ] && log Info "${ap_list[*]} transparent proxy."
+  fi
+
+  ${iptables} -t mangle -I PREROUTING -j RILLPROXY_EXTERNAL || return 1
+  ${iptables} -t mangle -N RILLPROXY_LOCAL
+  ${iptables} -t mangle -F RILLPROXY_LOCAL || return 1
+
+  ${iptables} -t mangle -A RILLPROXY_LOCAL -m owner --uid-owner ${rillproxy_user} --gid-owner ${rillproxy_group} -j RETURN || return 1
+  # ${iptables} -t mangle -A RILLPROXY_LOCAL -m mark --mark ${routing_mark} -j RETURN
+
+  if [ "${ignore_out_list}" != "" ]; then
+    for ignore in ${ignore_out_list[@]} ; do
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -o "${ignore}" -j RETURN || return 1
+    done
+    [ "${iptables}" = "$IPV" ] && log Info "${ignore_out_list[*]} ignore transparent proxy."
+  fi
+
+  if [ "${clash_dns_forward}" = "enable" ] && [[ "${bin_name}" == @(clash|hysteria) ]] ; then
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j RETURN || return 1
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp --dport 53 -j RETURN || return 1
+  else
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp --dport 53 -j MARK --set-xmark ${fwmark} || return 1
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp --dport 53 -j MARK --set-xmark ${fwmark} || return 1
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    for subnet in ${intranet[@]} ; do
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -d ${subnet} -j RETURN || return 1
+    done
+    ${iptables} -t mangle -A RILLPROXY_LOCAL -j LOCAL_IP_V4 || return 1
+  else
+    for subnet6 in ${intranet6[@]} ; do
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -d ${subnet6} -j RETURN || return 1
+    done
+    ${iptables} -t mangle -A RILLPROXY_LOCAL -j LOCAL_IP_V6 || return 1
+  fi
+
+  case "${proxy_mode}" in
+    blacklist|black)
+      if [ ! -s "$uid_list" ] ; then
+        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+        ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
+        [ "${iptables}" = "$IPV" ] && log Info "transparent proxy for all apps."
+      else
+        # Bypassed apps must be exempted BEFORE the DNS hijack rules above,
+        # otherwise their DNS is still tproxied into the core while TCP/UDP
+        # goes direct (incomplete bypass: DNS leak / broken name resolution).
+        while read -r appid; do
+          ${iptables} -t mangle -I RILLPROXY_LOCAL 2 -m owner --uid-owner "${appid}" -j RETURN || return 1
+        done < "${uid_list[@]}"
+        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+        ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
+        [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) no transparent proxy."
+      fi
+
+      if [ "${gid_list}" != "" ] ; then
+        for gid in ${gid_list[@]} ; do
+          ${iptables} -t mangle -I RILLPROXY_LOCAL 2 -m owner --gid-owner ${gid} -j RETURN || return 1
+        done
+        [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) no transparent proxy."
+      fi
+      ;;
+    whitelist|white)
+      if [ ! -s "$uid_list" ]; then
+          log Warning "No matching app UIDs in whitelist"
+        else
+        while read -r appid; do
+          [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner "${appid}" -j MARK --set-xmark "${fwmark}" || return 1
+          ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner "${appid}" -j MARK --set-xmark "${fwmark}" || return 1
+        done < "${uid_list[@]}"
+        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}" || return 1
+        ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner 0 -j MARK --set-xmark "${fwmark}" || return 1
+        [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}" || return 1
+        ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --uid-owner 1052 -j MARK --set-xmark "${fwmark}" || return 1
+        [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode} (${packages_list[*]}) transparent proxy."
+      fi
+
+      if [ "${gid_list}" != "" ] ; then
+        for gid in ${gid_list[@]} ; do
+          [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -m owner --gid-owner ${gid} -j MARK --set-xmark "${fwmark}" || return 1
+          ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -m owner --gid-owner ${gid} -j MARK --set-xmark "${fwmark}" || return 1
+        done
+        [ "${iptables}" = "$IPV" ] && log Info "proxy mode: ${proxy_mode}, GID (${gid_list[*]}) transparent proxy."
+      fi
+      ;;
+    *)
+      log Debug "proxy mode: ${proxy_mode} < error"
+      [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -A RILLPROXY_LOCAL -p tcp -j MARK --set-xmark "${fwmark}" || return 1
+      ${iptables} -t mangle -A RILLPROXY_LOCAL -p udp -j MARK --set-xmark "${fwmark}" || return 1
+      [ "${iptables}" = "$IPV" ] && log Info "transparent proxy for all apps."
+      ;;
+    esac
+
+  ${iptables} -t mangle -I OUTPUT -j RILLPROXY_LOCAL || return 1
+
+  ${iptables} -t mangle -N DIVERT
+  ${iptables} -t mangle -F DIVERT || return 1
+  ${iptables} -t mangle -A DIVERT -j MARK --set-xmark "${fwmark}" || return 1
+  ${iptables} -t mangle -A DIVERT -j ACCEPT || return 1
+  [ ${network_mode} = "enhance" ] || ${iptables} -t mangle -I PREROUTING -p tcp -m socket -j DIVERT
+
+  # Disable QUIC
+  if [ "${quic}" = "disable" ]; then
+    ${iptables} -A OUTPUT -p udp --dport 443 -j REJECT || return 1
+    ${iptables} -A OUTPUT -p udp --dport 80 -j REJECT || return 1
+    # ${iptables} -A OUTPUT -p udp -m multiport --dport 443,80 -j REJECT
+    [ "${iptables}" = "$IPV" ] && log Warning "Disabling QUIC"
+  fi
+
+if [ ${network_mode} != "enhance" ]; then
+  # This rule blocks local access to tproxy-port to prevent traffic loopback.
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -A OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${tproxy_port}" -j REJECT || return 1
+  else
+    ${iptables} -A OUTPUT -d ::1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${tproxy_port}" -j REJECT || return 1
+  fi
+fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    if [ "${clash_dns_forward}" = "enable" ] && [ "${bin_name}" = "clash" ]; then
+      ${iptables} -t nat -N CLASH_DNS_EXTERNAL
+      ${iptables} -t nat -F CLASH_DNS_EXTERNAL || return 1
+      ${iptables} -t nat -A CLASH_DNS_EXTERNAL -p udp --dport 53 -j REDIRECT --to-ports "${clash_dns_port}" || return 1
+      ${iptables} -t nat -I PREROUTING -j CLASH_DNS_EXTERNAL || return 1
+
+      ${iptables} -t nat -N CLASH_DNS_LOCAL
+      ${iptables} -t nat -F CLASH_DNS_LOCAL || return 1
+      ${iptables} -t nat -A CLASH_DNS_LOCAL -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -j RETURN || return 1
+      ${iptables} -t nat -A CLASH_DNS_LOCAL -p udp --dport 53 -j REDIRECT --to-ports "${clash_dns_port}" || return 1
+      ${iptables} -t nat -I OUTPUT -j CLASH_DNS_LOCAL || return 1
+    fi
+
+    # Fix ICMP (ping), this does not guarantee that the ping result is valid (proxies such as clash do not support forwarding ICMP),just that it returns a result, "--to-destination" can be set to a reachable address.
+    if [[ "${bin_name}" == @(clash|sing-box) ]]; then
+      if [ -n "${fake_ip_range}" ]; then
+        ${iptables} -t nat -I OUTPUT -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+        ${iptables} -t nat -I PREROUTING -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+      fi
+    fi
+  fi
+}
+
+stop_tproxy() {
+  if [ "${iptables}" = "$IPV" ]; then
+    ip rule del fwmark "${fwmark}" table "${table}" pref "${pref}"
+    ip route del local default dev lo table "${table}"
+  else
+    ip -6 rule del fwmark "${fwmark}" table "${table}" pref "${pref}"
+    ip -6 route del local default dev lo table "${table}"
+  fi
+
+  ${iptables} -t mangle -D PREROUTING -j RILLPROXY_EXTERNAL
+  ${iptables} -t mangle -D PREROUTING -p tcp -m socket -j DIVERT
+
+  ${iptables} -t mangle -D OUTPUT -j RILLPROXY_LOCAL
+
+  ${iptables} -t mangle -D RILLPROXY_EXTERNAL -i rmnet_data+ -j RETURN
+  ${iptables} -t mangle -D RILLPROXY_EXTERNAL -i ccmni+ -j RETURN
+
+  ${iptables} -t mangle -F RILLPROXY_EXTERNAL
+  ${iptables} -t mangle -X RILLPROXY_EXTERNAL
+
+  ${iptables} -t mangle -F RILLPROXY_LOCAL
+  ${iptables} -t mangle -X RILLPROXY_LOCAL
+
+  if [ "$iptables" = "$IPV" ]; then
+    ${iptables} -t mangle -F LOCAL_IP_V4
+    ${iptables} -t mangle -X LOCAL_IP_V4
+  else
+    ${iptables} -t mangle -F LOCAL_IP_V6
+    ${iptables} -t mangle -X LOCAL_IP_V6
+  fi
+
+  ${iptables} -t mangle -F DIVERT
+  ${iptables} -t mangle -X DIVERT
+
+  # flush QUIC
+  ${iptables} -D OUTPUT -p udp -m multiport --dport 443,80 -j REJECT
+  ${iptables} -D OUTPUT -p udp --dport 443 -j REJECT
+  ${iptables} -D OUTPUT -p udp --dport 80 -j REJECT
+
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -D OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${tproxy_port}" -j REJECT
+    ${iptables} -D OUTPUT -d 127.0.0.1 -p tcp -m owner --uid-owner 0 --gid-owner 3005 -m tcp --dport "${tproxy_port}" -j REJECT
+  else
+    ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner "${rillproxy_user}" --gid-owner "${rillproxy_group}" -m tcp --dport "${tproxy_port}" -j REJECT
+    ${iptables} -D OUTPUT -d ::1 -p tcp -m owner --uid-owner 0 --gid-owner 3005 -m tcp --dport "${tproxy_port}" -j REJECT
+  fi
+
+  if [ "${iptables}" = "$IPV" ]; then
+    ${iptables} -t nat -D PREROUTING -j CLASH_DNS_EXTERNAL
+    ${iptables} -t nat -D OUTPUT -j CLASH_DNS_LOCAL
+    ${iptables} -t nat -F CLASH_DNS_EXTERNAL
+    ${iptables} -t nat -X CLASH_DNS_EXTERNAL
+    ${iptables} -t nat -F CLASH_DNS_LOCAL
+    ${iptables} -t nat -X CLASH_DNS_LOCAL
+
+    if [ -n "${fake_ip_range}" ]; then
+      ${iptables} -t nat -D OUTPUT -p icmp -d "${fake_ip_range}" -j DNAT --to-destination 127.0.0.1
+      ${iptables} -t nat -D PREROUTING -p icmp -d "${fake_ip_range}" -j DNAT --to-destination 127.0.0.1
+      ${iptables} -t nat -D OUTPUT -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+      ${iptables} -t nat -D PREROUTING -d "${fake_ip_range}" -p icmp -j DNAT --to-destination 127.0.0.1
+    fi
+  fi
+}
+
+cleanup_iptables() {
+  rm -f "$rillproxy_run/addresses.cache"
+  for iptables in "$IPV" "$IP6V"; do
+    iptables="${iptables}" && {
+      stop_redirect
+      stop_tproxy
+      forward -D
+    } >/dev/null 2>&1
+
+    if [ "${iptables}" = "$IP6V" ]; then
+      ${iptables} -D OUTPUT -p udp --destination-port 53 -j DROP >/dev/null 2>&1
+    fi
+  done
+}
+
+apply_family() {
+  case "$network_mode" in
+    redirect) start_redirect ;;
+    tproxy) start_tproxy ;;
+    enhance) start_redirect && start_tproxy ;;
+    mixed) forward -I && start_redirect ;;
+    tun) forward -I ;;
+    *) return 1 ;;
+  esac
+}
+
+apply_rules() {
+  iptables="$IPV"
+  apply_family || return 1
+  if [ "$ipv6" = true ]; then
+    ipv6_enable
+    iptables="$IP6V"
+    apply_family || return 1
+  else
+    disable_ipv6
+  fi
+  "$scripts_dir/rillproxy.control" pid >/dev/null
+}
+
+case "$1" in
+  enable|renew)
+    probe_user_group || { log Error "No verified RillProxy process"; exit 1; }
+    rillproxy_etc
+    if [ "$network_mode" != tun ]; then
+      "$scripts_dir/rillproxy.control" uids || exit 1
+    fi
+    case "$network_mode" in
+      mixed|tun) probe_tun_device || { log Error "Missing TUN device $tun_device"; exit 1; } ;;
+    esac
+    cleanup_iptables
+    if ! apply_rules; then
+      log Error "Failed to apply $network_mode rules"
+      cleanup_iptables
+      exit 1
+    fi
+    log Info "$bin_name connected ($network_mode)."
+    ;;
+  disable)
+    ipv6_enable
+    probe_user_group || :
+    cleanup_iptables
+    log Info "Cleaned up RillProxy rules."
+    ;;
+  help|-h|--help|"") echo "Usage: $0 {enable|disable|renew}" ;;
+  *) exit 2 ;;
+esac

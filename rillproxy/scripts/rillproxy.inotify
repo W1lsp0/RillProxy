@@ -1,0 +1,8 @@
+#!/system/bin/sh
+[ "$3" = disable ] && [ ! -e /data/adb/rillproxy/manual ] || exit 0
+case "$1" in
+  d) action=start ;;
+  n) action=stop ;;
+  *) exit 0 ;;
+esac
+exec "${0%/*}/rillproxy.control" "$action" > /data/adb/rillproxy/run/inotify.log 2>&1

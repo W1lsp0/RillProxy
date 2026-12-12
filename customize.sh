@@ -32,48 +32,54 @@ fi
 
 # Set up service directory and clean old installations
 mkdir -p "${service_dir}"
-if [ -d "/data/adb/modules/box_for_magisk" ]; then
-  rm -rf "/data/adb/modules/box_for_magisk"
-  ui_print "— Old module deleted."
-fi
+
+# Both modules bind the same ports and use the same routing table.
+for legacy in /data/adb/modules/box_for_root /data/adb/modules/box_for_magisk /data/adb/modules/proxyflow; do
+  if [ -d "$legacy" ] && [ ! -e "$legacy/disable" ]; then
+    abort "Disable the previous proxy module and reboot before installing RillProxy."
+  fi
+done
 
 # Extract files and configure directories
-ui_print "— Installing Box for Magisk/KernelSU/APatch"
+ui_print "— Installing RillProxy for Magisk/KernelSU/APatch"
 unzip -o "$ZIPFILE" -x 'META-INF/*' -x 'webroot/*' -d "$MODPATH" >&2
-if [ -d "/data/adb/box" ]; then
-  ui_print "— Backup existing box data"
-  temp_bak=$(mktemp -d "/data/adb/box/box.XXXXXXXXXX")
+[ -s "$MODPATH/payload/$ARCH" ] || abort "Missing RillProxy controller for $ARCH"
+mv "$MODPATH/payload/$ARCH" "$MODPATH/rillproxy/scripts/rillproxy.control" || abort "Controller installation failed"
+rm -rf "$MODPATH/payload"
+if [ -d "/data/adb/rillproxy" ]; then
+  ui_print "— Backup existing rillproxy data"
+  temp_bak=$(mktemp -d "/data/adb/rillproxy-backup.XXXXXXXXXX") || abort "Backup failed"
   temp_dir="${temp_bak}"
-  mv /data/adb/box/* "${temp_dir}/"
-  mv "$MODPATH/box/"* /data/adb/box/
-  backup_box="true"
+  mv /data/adb/rillproxy/* "${temp_dir}/" || abort "Backup failed"
+  mv "$MODPATH/rillproxy/"* /data/adb/rillproxy/
+  backup_rillproxy="true"
 else
-  mv "$MODPATH/box" /data/adb/
+  mv "$MODPATH/rillproxy" /data/adb/
 fi
 
 # Directory creation and file extraction
 ui_print "— Create directories..."
-mkdir -p /data/adb/box/ /data/adb/box/run/ /data/adb/box/bin/xclash/
+mkdir -p /data/adb/rillproxy/ /data/adb/rillproxy/run/ /data/adb/rillproxy/bin/xclash/
 mkdir -p $MODPATH/system/bin
 
 ui_print "— Extracting..."
 ui_print "     ↳  uninstall.sh → $MODPATH"
-ui_print "     ↳  box_service.sh → ${service_dir}"
-ui_print "     ↳  sbfr → $MODPATH/system/bin"
+ui_print "     ↳  rillproxy_service.sh → ${service_dir}"
+ui_print "     ↳  rillproxyctl → $MODPATH/system/bin"
 unzip -j -o "$ZIPFILE" 'uninstall.sh' -d "$MODPATH" >&2
-unzip -j -o "$ZIPFILE" 'box_service.sh' -d "${service_dir}" >&2
-unzip -j -o "$ZIPFILE" 'sbfr' -d "$MODPATH/system/bin" >&2
+unzip -j -o "$ZIPFILE" 'rillproxy_service.sh' -d "${service_dir}" >&2
+unzip -j -o "$ZIPFILE" 'rillproxyctl' -d "$MODPATH/system/bin" >&2
 
 # Set permissions
 ui_print "— Setting permissions..."
 set_perm_recursive $MODPATH 0 0 0755 0644
-set_perm_recursive /data/adb/box/ 0 3005 0755 0644
-set_perm_recursive /data/adb/box/scripts/ 0 3005 0755 0700
-set_perm ${service_dir}/box_service.sh 0 0 0755
+set_perm_recursive /data/adb/rillproxy/ 0 3005 0755 0644
+set_perm_recursive /data/adb/rillproxy/scripts/ 0 3005 0755 0700
+set_perm ${service_dir}/rillproxy_service.sh 0 0 0755
 set_perm $MODPATH/uninstall.sh 0 0 0755
-set_perm $MODPATH/system/bin/sbfr 0 0 0755
+set_perm $MODPATH/system/bin/rillproxyctl 0 0 0755
 
-chmod ugo+x ${service_dir}/box_service.sh $MODPATH/uninstall.sh /data/adb/box/scripts/*
+chmod ugo+x ${service_dir}/rillproxy_service.sh $MODPATH/uninstall.sh /data/adb/rillproxy/scripts/*
 
 apply_mirror() {
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -88,15 +94,15 @@ apply_mirror() {
     if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
       ui_print "— No input detected after 10 seconds..."
       ui_print "— ghfast acceleration enabled."
-      sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/box/scripts/box.tool
+      sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/rillproxy/scripts/rillproxy.tool
       break
     elif $(cat $TMPDIR/events | grep -q KEY_VOLUMEUP); then
       ui_print "— ghfast acceleration enabled."
-      sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/box/scripts/box.tool
+      sed -i 's/use_ghproxy=.*/use_ghproxy="true"/' /data/adb/rillproxy/scripts/rillproxy.tool
       break
     elif $(cat $TMPDIR/events | grep -q KEY_VOLUMEDOWN); then
       ui_print "— ghfast acceleration disabled."
-      sed -i 's/use_ghproxy=.*/use_ghproxy="false"/' /data/adb/box/scripts/box.tool
+      sed -i 's/use_ghproxy=.*/use_ghproxy="false"/' /data/adb/rillproxy/scripts/rillproxy.tool
       break
     fi
   done
@@ -138,14 +144,14 @@ find_bin() {
       ui_print "— No input detected after 10 seconds..."
       if [ "$bin" = "clash" ]; then
         ui_print "— Download enabled for clash."
-        /data/adb/box/scripts/box.tool $action
+        /data/adb/rillproxy/scripts/rillproxy.tool $action
       else
         ui_print "— Download disabled for $bin."
       fi
       break
     elif grep -q KEY_VOLUMEUP "$TMPDIR/events"; then
       ui_print "— Download enabled."
-      /data/adb/box/scripts/box.tool $action
+      /data/adb/rillproxy/scripts/rillproxy.tool $action
       break
     elif grep -q KEY_VOLUMEDOWN "$TMPDIR/events"; then
       ui_print "— Download disabled."
@@ -189,7 +195,7 @@ timeout 1 getevent -cl >/dev/null
 
 restore_ini() {
   backup_ini="$temp_dir/settings.ini"
-  target_ini="/data/adb/box/settings.ini"
+  target_ini="/data/adb/rillproxy/settings.ini"
   
   # List of keys to restore (separate with spaces)
   keys="network_mode bin_name ipv6 xclash_option renew update_subscription subscription_url_clash subscription_url_singbox name_clash_config clash_config name_provide_clash_config clash_provide_path enable_network_service_control use_module_on_wifi_disconnect use_module_on_wifi use_ssid_matching use_wifi_list_mode wifi_ssids_list inotify_log_enabled"
@@ -241,7 +247,7 @@ apply_ini
 timeout 1 getevent -cl >/dev/null
 
 # Restore backup configurations if present
-if [ "${backup_box}" = "true" ]; then
+if [ "${backup_rillproxy}" = "true" ]; then
   ui_print "— Restoring configurations..."
   ui_print "     ↳  xray"
   ui_print "     ↳  hysteria"
@@ -250,7 +256,7 @@ if [ "${backup_box}" = "true" ]; then
   ui_print "     ↳  v2fly"
   restore_config() {
     config_dir="$1"
-    [ -d "${temp_dir}/${config_dir}" ] && cp -rf "${temp_dir}/${config_dir}/"* "/data/adb/box/${config_dir}/"
+    [ -d "${temp_dir}/${config_dir}" ] && cp -rf "${temp_dir}/${config_dir}/"* "/data/adb/rillproxy/${config_dir}/"
   }
   for dir in clash xray v2fly sing-box hysteria; do
     restore_config "$dir"
@@ -258,9 +264,9 @@ if [ "${backup_box}" = "true" ]; then
 
   restore_kernel() {
     kernel_name="$1"
-    if [ ! -f "/data/adb/box/bin/$kernel_name" ] && [ -f "${temp_dir}/bin/${kernel_name}" ]; then
+    if [ ! -f "/data/adb/rillproxy/bin/$kernel_name" ] && [ -f "${temp_dir}/bin/${kernel_name}" ]; then
       ui_print "— Restoring kernel ${kernel_name}..."
-      cp -rf "${temp_dir}/bin/${kernel_name}" "/data/adb/box/bin/${kernel_name}"
+      cp -rf "${temp_dir}/bin/${kernel_name}" "/data/adb/rillproxy/bin/${kernel_name}"
     fi
   }
 
@@ -270,17 +276,19 @@ if [ "${backup_box}" = "true" ]; then
 
   ui_print "— Restoring..."
   ui_print "     ↳  *.logs"
-  ui_print "     ↳  box.pid"
+  ui_print "     ↳  rillproxy.pid"
   ui_print "     ↳  uid.list"
-  cp -rf "${temp_dir}/run/"* "/data/adb/box/run/"
+  cp -rf "${temp_dir}/run/"* "/data/adb/rillproxy/run/"
 
   ui_print "— Restoring..."
   ui_print "     ↳  ap.list.cfg"
   ui_print "     ↳  crontab.cfg"
   ui_print "     ↳  package.list.cfg"
-  cp -rf "${temp_dir}/ap.list.cfg" "/data/adb/box/ap.list.cfg"
-  cp -rf "${temp_dir}/crontab.cfg" "/data/adb/box/crontab.cfg"
-  cp -rf "${temp_dir}/package.list.cfg" "/data/adb/box/package.list.cfg"
+  cp -rf "${temp_dir}/ap.list.cfg" "/data/adb/rillproxy/ap.list.cfg"
+  cp -rf "${temp_dir}/crontab.cfg" "/data/adb/rillproxy/crontab.cfg"
+  [ ! -f "$temp_dir/manual" ] || touch /data/adb/rillproxy/manual
+  [ ! -f "$temp_dir/gid.list.cfg" ] || cp -f "$temp_dir/gid.list.cfg" /data/adb/rillproxy/
+  cp -rf "${temp_dir}/package.list.cfg" "/data/adb/rillproxy/package.list.cfg"
 fi
 
 # create_resolv() {
@@ -300,27 +308,19 @@ fi
 # create_resolv
 
 # Update module description if no kernel binaries are found
-[ -z "$(find /data/adb/box/bin -type f)" ] && sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ 😱 Module installed but manual Kernel download required ] /g' $MODPATH/module.prop
+[ -z "$(find /data/adb/rillproxy/bin -type f)" ] && sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ 😱 Module installed but manual Kernel download required ] /g' $MODPATH/module.prop
 
-# Customize module name based on environment
-if [ "$KSU" = "true" ]; then
-  sed -i "s/name=.*/name=Box for KernelSU/g" $MODPATH/module.prop
-elif [ "$APATCH" = "true" ]; then
-  sed -i "s/name=.*/name=Box for APatch/g" $MODPATH/module.prop
-else
-  sed -i "s/name=.*/name=Box for Magisk/g" $MODPATH/module.prop
-fi
 unzip -o "$ZIPFILE" 'webroot/*' -d "$MODPATH" >&2
 
 # Clean up temporary files
 ui_print "— Cleaning up leftover files"
-rm -rf /data/adb/box/bin/.bin $MODPATH/box $MODPATH/sbfr $MODPATH/box_service.sh
+rm -rf /data/adb/rillproxy/bin/.bin $MODPATH/rillproxy $MODPATH/rillproxyctl $MODPATH/rillproxy_service.sh
 
 ui_print ""
-# Create a symbolic link to run /dev/sbfr as a shortcut to sbfr
-ln -sf "$MODPATH/system/bin/sbfr" /dev/sbfr
-ui_print "— Shortcut '/dev/sbfr' created."
-ui_print "     ↳  You can now run: su -c /dev/sbfr"
+# Create a symbolic link to run /dev/rillproxyctl as a shortcut to rillproxyctl
+ln -sf "$MODPATH/system/bin/rillproxyctl" /dev/rillproxyctl
+ui_print "— Shortcut '/dev/rillproxyctl' created."
+ui_print "     ↳  You can now run: su -c /dev/rillproxyctl"
 ui_print ""
 # Complete installation
 ui_print "— Installation complete. Please reboot your device."

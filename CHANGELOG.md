@@ -1,11 +1,6 @@
-#### Changelog v1.10.2 - 05-09-25
-- fix(scripts): use `/system/bin/sh` and add `curl` timeout options in box.tool
-- fix: escape special characters in restore_ini sed replacement
-- box.tool(subs): extend protocol detection & clarify error log
-- feat: support Base64 subscription(clash/momo) file in box.tool
-- refactor(settings): move GID list to separate gid.list.cfg
-- Add restore and apply settings.ini functionality
-- box: switch sing-box to single config file
+# RillProxy v0.2.0
 
-#### Changelog v1.10.1 - 23-08-25
-- fix: Improve SSID retrieval accuracy during network switching (network control)
+- 首版 Rust 控制器与四种 Android ABI 构建。
+- 新增概览、原生代理管理、应用分流、运行日志与设置页面。
+- 支持多配置选择、端口、Wi-Fi 名单、定时任务与运行中切换失败回滚。
+- 使用独立模块 ID、目录与命令，保留原有代理核心和 Shell 适配。

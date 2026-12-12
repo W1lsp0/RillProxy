@@ -41,8 +41,8 @@ jobs:
           {
             "version": "$VERSION",
             "versionCode": "$DATE_NUM",
-            "zipUrl": "https://github.com/taamarin/box_for_magisk/releases/download/$VERSION/box_for_root-$VERSION.zip",
-            "changelog": "https://github.com/taamarin/box_for_magisk/raw/master/CHANGELOG.md"
+            "zipUrl": "https://github.com/${{ github.repository }}/releases/download/$VERSION/rillproxy-$VERSION.zip",
+            "changelog": "https://github.com/${{ github.repository }}/raw/main/CHANGELOG.md"
           }
           EOF
 
@@ -69,11 +69,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add update.json module.prop CHANGELOG.md
           git commit -m "${{ github.event.inputs.tag }}" || echo "No changes to commit"
-          git push origin "${{ github.event.inputs.branch }}" --force
+          git push origin "${{ github.event.inputs.branch }}"
 
       # 5. Run build script
       - name: Run build.sh
         run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+          cargo test --manifest-path controller/Cargo.toml --locked
           chmod +x build.sh
           ./build.sh
 
@@ -82,27 +84,8 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ github.event.inputs.tag }}
-          files: box_for_root-v*.zip
+          files: rillproxy-v*.zip
           generate_release_notes: true
           body: |
             #### Changelog v${{ github.event.inputs.tag }}
             ${{ github.event.inputs.changelog }}
-
-      # 7. Upload to Telegram
-      - name: Upload to Telegram
-        if: ${{ success() }}
-        env:
-          CHAT_ID: "-1001597117128"
-          MESSAGE_THREAD_ID: "282263"
-          API_ID: ${{ secrets.API_ID }}
-          API_HASH: ${{ secrets.API_HASH }}
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-        run: |
-          pip3 install --quiet telethon==1.31.1
-
-          FILE=$(find . -maxdepth 1 -type f -name "box_for_root-v*.zip" | head -n 1)
-          [ -z "$FILE" ] && echo "No ZIP file found!" && exit 1
-
-          export VERSION=$(git rev-parse --short HEAD)
-          export COMMIT=$(git log --oneline -n 10 --no-decorate | sed 's/^[0-9a-f]* //' | sed 's/^/— /')
-          python3 .github/taamarinbot.py "$FILE"

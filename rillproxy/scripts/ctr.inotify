@@ -1,0 +1,8 @@
+#!/system/bin/sh
+[ "$1" = w ] || exit 0
+base=/data/adb/rillproxy
+[ ! -e "$base/manual" ] && [ ! -e /data/adb/modules/rillproxy/disable ] || exit 0
+# Most installations do not use this feature. Avoid loading the full settings for each event.
+grep -Eq "^enable_network_service_control=[\"']?true" "$base/settings.ini" || exit 0
+sleep 1
+exec "$base/scripts/rillproxy.control" network > "$base/run/netswitch.log" 2>&1

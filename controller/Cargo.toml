@@ -1,0 +1,15 @@
+[package]
+name = "rillproxy-control"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1
+
+[dependencies]
+serde_json = "1.0.157"

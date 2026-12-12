@@ -1,113 +1,55 @@
-# Box for Root
+# RillProxy
 
-[![ID](https://img.shields.io/badge/id-blue.svg?style=for-the-badge)](docs/index_id.md) [![EN](https://img.shields.io/badge/en-blue.svg?style=for-the-badge)](docs/index_en.md) [![ZH](https://img.shields.io/badge/zh-blue.svg?style=for-the-badge)](docs/index_zh.md)
+RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.2.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
-<h1 align="center">
-  <img src="https://github.com/taamarin/box_for_magisk/blob/master/docs/box.svg" alt="BOX" width="200">
-  <br>BOX<br>
-</h1>
-<h4 align="center">Transparent Proxy for Android (Root)</h4>
+## 模块内管理
 
-<div align="center">
-  <a href="https://github.com/taamarin/box_for_magisk/releases">
-    <img src="https://img.shields.io/github/downloads/taamarin/box_for_magisk/total.svg?style=for-the-badge" alt="Releases">
-  </a>
-  <a href="#">
-    <img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android">
-  </a>
-</div>
-
-## Introduction
-`Box for Root` (BFR) is a [Magisk](https://github.com/topjohnwu/Magisk), [KernelSU](https://github.com/tiann/KernelSU), and [APatch](https://github.com/bmax121/APatch) module for running transparent proxies on rooted Android devices. It supports Clash/Mihomo, `sing-box`, `v2fly`, `xray`, and `hysteria`.
-
-## Features
-- Multiple proxy cores and network modes, with configurable app and process filtering.
-- Automatic service start after boot and service control from the manager or command line.
-- Optional network-state controls, scheduled updates, and cgroup resource limits.
-
-## Installation
-Download a release ZIP and install it from the Magisk, KernelSU, or APatch manager. Recovery installation is not supported. KernelSU versions below version code `10670` are not supported.
-
-The installer offers interactive options for download acceleration and proxy-core binaries. Connect to the internet if you want it to download binaries during installation. Reboot after installation. Existing data under `/data/adb/box` is backed up and restored during an update; the installer also offers to restore supported settings from the previous `settings.ini`.
-
-## Apk Manager
-You can use the **BFR Manager** app (optional) to manage Box for Root on your device.
-[Download BFR Manager](https://t.me/nothing_taamarin)
-> ⚠️ If you receive continuous notifications, open Magisk Manager, navigate to SuperUser, search for `BoxForRoot`, and disable logs and notifications.
-
-## Files and Configuration
-- Module files: `/data/adb/modules/box_for_root`
-- Persistent data, scripts, and proxy-core configurations: `/data/adb/box`
-- Main settings: `/data/adb/box/settings.ini`
-- Runtime logs and state: `/data/adb/box/run`
-
-The selected core is set by `bin_name` in `settings.ini` (`clash`, `sing-box`, `xray`, `v2fly`, or `hysteria`). Its executable is stored in `/data/adb/box/bin`; its configuration is in the matching directory under `/data/adb/box` (for example, `/data/adb/box/clash/config.yaml`). Edit configuration files only while BFR is stopped, and keep their proxy listener ports consistent with `settings.ini`.
-
-### Network modes
-Set `network_mode` in `settings.ini` to one of the following:
-
-| Mode | Traffic handling |
+| 页面 | 操作 |
 | --- | --- |
-| `redirect` | Redirect TCP; UDP is direct |
-| `tproxy` | TProxy for TCP and UDP |
-| `mixed` | Redirect TCP and route UDP through TUN |
-| `enhance` | Redirect TCP and TProxy UDP |
-| `tun` | Route TCP and UDP through an auto-routed TUN interface |
+| 概览 | 查看服务、当前文件和内存占用，启动、停止或重启代理 |
+| 代理 | 切换模式、策略与节点，进行单节点或分组延迟测试，查看流量、连接和规则，更新已有代理与规则提供者 |
+| 应用 | 搜索包名，维护黑白名单 |
+| 日志 | 查看核心、服务与网络切换日志，调整核心日志级别 |
+| 设置 | 切换配置文件，设置透明代理端口、IPv6、Wi-Fi 策略、SSID 名单和定时更新 |
 
-Supported modes depend on the selected core. `xray` and `v2fly` require `tproxy`; `hysteria` supports `redirect`, `tproxy`, and `enhance`. `clash` and `sing-box` support the modes their configurations provide. `tun` mode is available for `clash` and `sing-box`.
+代理页通过设备上的 Rust 控制器访问本机 Clash API。需要安装 curl，带密钥的配置还需 yq。实际功能取决于核心及其 API 支持。代理模式和日志级别即时生效，重启后以文件为准。保存服务配置或应用名单会重启正在运行的服务。配置文件来自对应核心目录，不会上传。
 
-### App, process, and interface filters
-- `/data/adb/box/package.list.cfg` controls app filtering. Choose `mode:blacklist` (the default) to proxy all apps except listed packages, or `mode:whitelist` to proxy only listed packages. Add one Android package name per line; a user ID can optionally prefix a package (for example, `0:com.example.app`).
-- `/data/adb/box/gid.list.cfg` contains numeric group IDs (GIDs) for process filtering. The mode in `package.list.cfg` also determines whether listed GIDs are excluded or included.
-- `/data/adb/box/ap.list.cfg` controls network interfaces. `allow <prefix>` includes an interface and `ignore <prefix>` excludes one. The default allow-list includes `ap+`, `wlan+`, `rndis+`, `swlan+`, `ncm+`, and `eth+`.
+<img src="docs/webui-preview.png" width="276" alt="概览示例"> <img src="docs/proxy-preview.png" width="276" alt="代理管理示例">
 
-When package or GID filters, or an `ignore` interface rule, are configured while Clash uses fake-IP mode, BFR switches to redir-host at startup for supported network modes.
+## 使用
 
-### Optional settings
-IPv6 support, network-state service control, and cgroup resource limits are disabled by default. To enable them, edit `settings.ini` while BFR is stopped:
-- Network-state service control: `enable_network_service_control`, `use_module_on_wifi_disconnect`, `use_module_on_wifi`, and the SSID matching options.
-- Resource limits: `cgroup_memcg` / `memcg_limit`, `cgroup_cpuset` / `allow_cpu`, and `cgroup_blkio` / `weight`.
-- IPv6 support: `ipv6`.
-- Scheduled Geo and subscription updates: set `run_crontab` and the relevant update options to `true`, then set the `interva_update` schedule. Its default is `0 0,6,12,18 * * *` (four times daily). The `subs` command documents subscription updates for `clash` only.
+1. 备份现有配置，停用旧代理模块并重启。RillProxy 独立使用 `/data/adb/rillproxy`，不会自动迁移或删除旧模块数据。两个模块的端口和路由表可能冲突。
+2. 通过 Magisk、KernelSU 或 APatch 管理器安装构建生成的 ZIP。安装包包含控制器和 WebUI，代理核心与辅助工具需在安装时选择下载或另行准备。
+3. 为所选核心准备可用的配置和节点。配置文件在 `/data/adb/rillproxy/<核心目录>/`，主配置为 `settings.ini`。手动编辑文件前先停止服务。请勿直接覆盖为旧版脚本或整份旧配置。
+4. 在提供 KernelSU 兼容接口的管理器中打开 WebUI。没有该接口时可以使用命令行。应用列表按包名检索，保存名单会重写 `package.list.cfg`，保留上一版本的 `.bak`。
 
-## Manage Service Start/Stop
-By default, BFR starts after boot. Enable or disable the module in the manager to start or stop its service. You can also use the installed `/dev/sbfr` command:
-
-```bash
-su -c /dev/sbfr start
-su -c /dev/sbfr stop
-su -c /dev/sbfr help
+```sh
+su -c 'rillproxyctl profile'
+su -c 'rillproxyctl start'
+su -c 'rillproxyctl stop'
+su -c 'rillproxyctl restart'
+su -c 'rillproxyctl t help'
 ```
 
-The equivalent direct commands are:
-```bash
-su -c /data/adb/box/scripts/box.service start && su -c /data/adb/box/scripts/box.iptables enable
-su -c /data/adb/box/scripts/box.iptables disable && su -c /data/adb/box/scripts/box.service stop
+Mihomo（clash）和 sing-box 支持 redirect、tproxy、mixed、enhance、tun。Xray 和 V2Fly 使用 tproxy。Hysteria 支持 redirect、tproxy 和 enhance。实际可用模式取决于核心配置与系统内核。
+
+日志在 `/data/adb/rillproxy/run/`。创建 `/data/adb/rillproxy/manual` 后重启可关闭自动启停。卸载会删除 RillProxy 的数据目录，请提前备份。
+
+## 构建与测试
+
+Linux x86_64 环境需要 Rust 1.89+、Android NDK、Node.js、npm、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cargo test --manifest-path controller/Cargo.toml --locked
+./build.sh
 ```
 
-To prevent automatic startup and manager-based service control, create `/data/adb/box/manual`. In manual mode, start and stop BFR using the commands above.
+- `controller/` 包含 Rust 控制器，处理进程识别、启停编排、并发锁、配置写入、应用 UID、Wi-Fi 策略和地址变更。
+- `rillproxy/scripts/` 保留 Android Shell 适配，包括核心启动参数、规则下发、订阅和工具更新。
+- `ui/` 使用 TypeScript、Tailwind CSS 和 Lucide。构建产物放在 `webroot/`，离线运行。
+- `tests/smoke.sh` 需要 mksh 和 BusyBox，在临时目录模拟系统网络命令。浏览器测试 `node tests/webui.cjs` 需要 playwright-core 和 Chrome，可通过 CHROME 指定路径。测试使用模拟数据并生成预览截图。
 
-### Maintenance commands
-Run `box.tool help` to see all available commands:
-```bash
-su -c /data/adb/box/scripts/box.tool help
-```
+## 来源
 
-Commands include `check`, `geosub`, `geox`, `subs`, `upkernel`, `upxui`, `upyq`, `upcurl`, `reload`, `webroot`, `memcg`, `cpuset`, `blkio`, `bond0`, `bond1`, and `all`. The `subs` command documents subscription updates for `clash` only. Service commands are `start`, `stop`, `restart`, `status`, `cron`, and `kcron`; firewall commands are `enable`, `disable`, and `renew`.
-
-Logs are stored in `/data/adb/box/run`. For more detailed configuration guidance, see the [English guide](docs/index_en.md), [Indonesian guide](docs/index_id.md), and [Chinese guide](docs/index_zh.md).
-
-## Uninstall
-Uninstall the module from the Magisk, KernelSU, or APatch manager. The uninstall script removes `/data/adb/box` and its service startup script. If data or service files remain, remove them manually:
-```bash
-su -c rm -rf /data/adb/box
-su -c rm -rf /data/adb/service.d/box_service.sh
-su -c rm -rf /data/adb/ksu/service.d/box_service.sh
-su -c rm -rf /data/adb/modules/box_for_root
-```
-
-## Credits
-- [CHIZI-0618/box4magisk](https://github.com/CHIZI-0618/box4magisk) for the original Box for Magisk module.
-
-## License
-This project is licensed under the GPL-3.0 license - see the [LICENSE](https://github.com/taamarin/box_for_magisk/blob/master/LICENSE) file for details.
+基于 [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150) 修改，保留 [GPL-3.0 许可证](LICENSE)。旧版文档存放于 `docs/upstream/`，其中的路径和命令仅适用于旧项目。界面导航参考 [CustomMyKeymint](https://github.com/ITxiao6666/CustomMyKeymint/tree/4cd0ff6/webui/src/vue)。
