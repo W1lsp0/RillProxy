@@ -45,7 +45,7 @@ cargo test --manifest-path controller/Cargo.toml --locked
 - `controller/` 包含 Rust 控制器，处理进程识别、启停编排、并发锁、配置写入、应用 UID、Wi-Fi 策略和地址变更。
 - `rillproxy/scripts/` 保留 Android Shell 适配，包括核心启动参数、规则下发、订阅和工具更新。
 - `dashboard/` 基于 Vue、TypeScript、Tailwind CSS 和 daisyUI。构建产物放在 `webroot/`，离线运行。
-- `tests/smoke.sh` 需要 mksh 和 BusyBox，在临时目录模拟系统网络命令。浏览器测试 `node tests/webui.cjs` 需要 playwright-core 和 Chrome，可通过 CHROME 指定路径。测试使用模拟数据并生成预览截图。
+- `tests/smoke.sh` 需要 mksh、BusyBox 和 Python 3，在临时目录模拟系统网络命令。浏览器测试 `node tests/webui.cjs` 需要 playwright-core 和 Chrome，可通过 CHROME 指定路径。测试使用模拟数据。设置 `UPDATE_PREVIEWS=1` 可更新预览截图。
 
 ## 来源
 

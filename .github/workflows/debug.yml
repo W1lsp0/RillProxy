@@ -44,6 +44,15 @@ jobs:
           mkdir -p /tmp/rillproxy
           unzip -q rillproxy-*.zip -d /tmp/rillproxy
 
+      - name: Check Android scripts and dashboard
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mksh busybox
+          tests/smoke.sh
+          pnpm --dir dashboard run type-check
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts playwright-core@1.66.0
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tests/webui.cjs
+
       - name: Upload Debug Asset => (rillproxy_${{ steps.get_version.outputs.version }})
         uses: actions/upload-artifact@v4
         with:

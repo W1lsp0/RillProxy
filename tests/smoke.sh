@@ -37,6 +37,28 @@ chmod +x mocks/stub
 for cmd in busybox getprop ip iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
 export PATH="$root/mocks:$PATH"
 "$ctl" profile | grep -q 'core=clash'
+# Exercise the WebUI apply format with the real settings parser, while stopped.
+python3 - "$ctl" <<'PYTHON'
+import json, subprocess, sys
+ctl = sys.argv[1]
+def options():
+    return json.loads(subprocess.check_output([ctl, 'options']))
+values = options()
+form = {k: v for k, v in values.items() if isinstance(v, str)}
+form.update(core='clash', file='config_docs.yaml', mode='enhance', ipv6='true',
+            network='false', ssids=["Home Wi-Fi", "客厅's Wi-Fi"])
+def apply():
+    return subprocess.run([ctl, 'apply', json.dumps(form, ensure_ascii=False).encode().hex()],
+                          capture_output=True)
+result = apply()
+assert result.returncode == 0, result.stderr
+saved = options()
+assert saved['clash']['selected'] == form['file']
+assert saved['ssids'] == form['ssids']
+form.update(file='config.yaml', redir_port=form['tproxy_port'])
+assert apply().returncode != 0
+assert options() == saved
+PYTHON
 "$ctl" filter whitelist 10:com.example.test
 "$ctl" uids
 grep -qx 1010110 rillproxy/run/appuid.list
