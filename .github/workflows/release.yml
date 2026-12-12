@@ -79,6 +79,8 @@ jobs:
           chmod +x build.sh
           npm install -g pnpm@11.20.0
           ./build.sh
+          python3 -m pip install PyYAML==6.0.3
+          python3 tests/policy.py rillproxy-*.zip
 
       # 6. Create GitHub Release
       - name: Create GitHub Release

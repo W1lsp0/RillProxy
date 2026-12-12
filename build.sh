@@ -29,6 +29,7 @@ build_controller i686-linux-android i686-linux-android x86
 version=$(sed -n 's/^version=//p' module.prop)
 archive="rillproxy-$version.zip"
 rm -f "$archive"
-zip -qrX "$archive" META-INF rillproxy webroot payload/arm64 payload/arm payload/x64 payload/x86 payload/hotspot.dex \
+zip -qrX "$archive" META-INF webroot payload/arm64 payload/arm payload/x64 payload/x86 payload/hotspot.dex \
   module.prop customize.sh rillproxy_service.sh action.sh rillproxyctl uninstall.sh LICENSE README.md
+zip -qX "$archive" -@ < package-files.txt
 unzip -tq "$archive"

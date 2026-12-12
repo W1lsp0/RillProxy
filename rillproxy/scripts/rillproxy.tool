@@ -17,52 +17,40 @@ use_ghproxy="false"
 mihomo_stable="enable"
 singbox_stable="enable"
 
-rev1="busybox wget --no-check-certificate -qO-"
-if which curl >/dev/null; then
-  rev1="curl --progress-bar --insecure -sL"
+rev1="busybox wget -qO-"
+if command -v curl >/dev/null; then
+  rev1="curl -qfsSL"
+elif [ -x "$bin_dir/curl" ]; then
+  rev1="$bin_dir/curl -qfsSL"
 fi
 
-# Updating files from URLs
-upfile() {
+# Keep a working file in place until the transfer finishes. No URLs in logs.
+upfile() (
+  umask 077
   file="$1"
   update_url="$2"
-  file_bak="${file}.bak"
-  if [ -f "${file}" ]; then
-    mv "${file}" "${file_bak}" || return 1
+  tmp=$(mktemp "${file}.part.XXXXXX") || exit 1
+  trap 'rm -f "$tmp"' EXIT
+  if [ "$use_ghproxy" = true ] && [[ "$update_url" == @(https://github.com/*|https://raw.githubusercontent.com/*|https://gist.github.com/*|https://gist.githubusercontent.com/*) ]]; then
+    update_url="$url_ghproxy/$update_url"
   fi
-  # Use ghproxy
-  if [ "${use_ghproxy}" == true ] && [[ "${update_url}" == @(https://github.com/*|https://raw.githubusercontent.com/*|https://gist.github.com/*|https://gist.githubusercontent.com/*) ]]; then
-    update_url="${url_ghproxy}/${update_url}"
-  fi
-  # request
-  if which curl >/dev/null; then
-    # curl="$(which curl || echo /data/adb/rillproxy/bin/curl)"
-    request="curl --progress-bar"
-    request+=" -L"
-    request+=" --insecure"
-    request+=" --user-agent ${user_agent}"
-    request+=" --connect-timeout 30 --max-time 180"
-    request+=" -o ${file}"
-    request+=" ${update_url}"
-    echo "${yellow}${request}${normal}"
+  if command -v curl >/dev/null || [ -x "$bin_dir/curl" ]; then
+    downloader=$(command -v curl || echo "$bin_dir/curl")
+    "$downloader" -qfsSL --retry 2 --connect-timeout 15 --max-time 120 --proto '=http,https' --proto-redir '=https' -A "$user_agent" -o "$tmp" -- "$update_url" 2>/dev/null || exit 1
   else
-    request="busybox wget"
-    request+=" --no-check-certificate"
-    request+=" --user-agent ${user_agent}"
-    request+=" -O ${file}"
-    request+=" ${update_url}"
-    echo "${yellow}${request}${normal}"
+    busybox wget -q -T 60 -U "$user_agent" -O "$tmp" "$update_url" || exit 1
   fi
-  ${request} >&2 || {
-    if [ -f "${file_bak}" ]; then
-      mv "${file_bak}" "${file}" || true
-    fi
-    request_url=$(echo "${request}" | sed -E 's/(token=[^&]{6})[^&]*/\1*****/')
-    log Error "Download ${request_url} failed"
-    return 1
-  }
-  return 0
-}
+  [ -s "$tmp" ] || exit 1
+  case "$file" in
+    *.mmdb|*.dat|*.db)
+      [ "$(wc -c < "$tmp")" -gt 1024 ] || exit 1
+      if head -c 256 "$tmp" | grep -qiE '<(!doctype|html)'; then exit 1; fi ;;
+    "$clash_config")
+      "$bin_path" -t -d "$rillproxy_dir/clash" -f "$tmp" >/dev/null 2>&1 || exit 1 ;;
+  esac
+  if [ -f "$file" ]; then cp -p "$file" "$file.bak" || exit 1; fi
+  mv -f "$tmp" "$file"
+)
 
 # Restart the binary, after stopping and running again
 restart_rillproxy() {
@@ -146,7 +134,7 @@ reload() {
         endpoint="http://${ip_port}/configs"
       fi
 
-      if ${curl_command} -sS -X PUT \
+      if ${curl_command} -qfsS --max-time 20 -X PUT \
         -H "Authorization: Bearer ${secret}" \
         "${endpoint}" \
         -d '{"path": "", "payload": ""}'; then
@@ -401,9 +389,7 @@ upsubs() {
               update_file_name="${update_file_name}.subscription"
             fi
 
-            # token_url="${sub_url:0:25}*****"
-            token_url=$(echo "$sub_url" | sed -E 's/(token=[^&]{6})[^&]*/\1*****/')
-            log Debug "Downloading ${token_url} → ${update_file_name}"
+            log Debug "Downloading subscription to ${update_file_name}"
             if upfile "${update_file_name}" "${sub_url}"; then
               log Info "${update_file_name} saved"
 
@@ -452,7 +438,7 @@ upsubs() {
                 exit 1
               fi
             else
-              log Error "update $bin_name subscription failed → ${token_url}"
+              log Error "update $bin_name subscription failed"
               return 1
             fi
           done
@@ -846,7 +832,7 @@ xkernel() {
 
   find "${rillproxy_dir}" -maxdepth 1 -type f -name "${file_kernel}.*" -delete >/dev/null
   chown ${rillproxy_user_group} ${bin_path}
-  chmod 6755 ${bin_path}
+  chmod 0755 ${bin_path}
 }
 
 # Check and update yacd
@@ -863,9 +849,9 @@ upxui() {
     log Debug "Download ${url}"
 
     if which curl >/dev/null; then
-      rev2="curl -L --progress-bar --insecure ${url} -o"
+      rev2="curl -L --progress-bar ${url} -o"
     else
-      rev2="busybox wget --no-check-certificate ${url} -O"
+      rev2="busybox wget ${url} -O"
     fi
 
     if $rev2 "${file_dashboard}" >/dev/null; then
@@ -1135,23 +1121,23 @@ case "$1" in
   bond0|bond1)
     $1
     ;;
-  geosub)
-    upgeox
-    upsubs
-    if [ -f "${rillproxy_pid}" ]; then
-      kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && reload
+  geosub|geox|subs)
+    status=0
+    if [ "$1" != subs ] && [ "$update_geo" = true ]; then
+      upgeox || status=1
     fi
-    ;;
-  geox|subs)
-    if [ "$1" = "geox" ]; then
-      upgeox
-    else
-      upsubs
-      [ "${bin_name}" != "clash" ] && exit 1
+    if [ "$1" != geox ] && [ "$update_subscription" = true ]; then
+      # An opted-in profile owns its local nodes. Never overwrite it via cron.
+      if [ "$bin_name" = clash ] && [ -f "$rillproxy_dir/hotspot.list" ] &&
+         busybox grep -Fxq -e "$name_clash_config" "$rillproxy_dir/hotspot.list"; then
+        log Warning "Skipping subscription for local hotspot profile"
+      elif upsubs; then
+        if [ -s "$rillproxy_pid" ]; then reload || status=1; fi
+      else
+        status=1
+      fi
     fi
-    if [ -f "${rillproxy_pid}" ]; then
-      kill -0 "$(<"${rillproxy_pid}" 2>/dev/null)" && reload
-    fi
+    exit "$status"
     ;;
   upkernel)
     upkernel
@@ -1186,7 +1172,7 @@ case "$1" in
     echo "  cpuset      - Apply CPU core affinity to process"
     echo "  blkio       - Apply I/O weight limit to process"
     echo "  bond0|bond1 - Run bonding configuration functions"
-    echo "  geosub      - Update both subscription and GeoX files, then reload if running"
+    echo "  geosub      - Update enabled subscription and GeoX files"
     echo "  geox        - Update GeoX database, then reload if running"
     echo "  subs        - Update subscription (only for clash), then reload if running"
     echo "  upkernel    - Update kernel-related components"

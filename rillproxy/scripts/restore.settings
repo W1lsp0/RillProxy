@@ -1,0 +1,16 @@
+#!/system/bin/sh
+# Merge user values literally; never evaluate old settings while installing.
+set -eu
+old="$1"
+new="$2"
+keys="tproxy_port redir_port ipv6 xclash_option bin_name network_mode cgroup_memcg memcg_limit cgroup_cpuset allow_cpu cgroup_blkio weight interva_update run_crontab update_geo renew update_subscription subscription_url_clash subscription_url_singbox name_clash_config name_provide_clash_config custom_rules_subs name_provide_clash_rules name_sing_config name_xray_config name_v2fly_config name_hysteria_config enable_network_service_control use_module_on_wifi_disconnect use_module_on_wifi use_ssid_matching use_wifi_list_mode wifi_ssids_list inotify_log_enabled"
+umask 077
+tmp=$(mktemp "${new}.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+awk -F= -v keys="$keys" '
+  BEGIN {n=split(keys, a, " "); for(i=1;i<=n;i++) keep[a[i]]=1}
+  NR==FNR {if ($1 in keep) saved[$1]=$0; next}
+  {if ($1 in saved) print saved[$1]; else print}
+' "$old" "$new" > "$tmp"
+/system/bin/sh -n "$tmp"
+mv -f "$tmp" "$new"

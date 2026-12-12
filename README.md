@@ -1,6 +1,16 @@
 # RillProxy
 
-RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.3**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+
+## 热点分流
+
+推荐使用 Mihomo、enhance 和 IPv6。手机自身与接入设备均按分流规则联网。系统热点和代理服务是两个独立开关。停止代理后，Android 仍可能继续直接共享网络。
+
+- 私有配置放在手机的 `/data/adb/rillproxy/clash/`。准备好含有 `PROXY` 策略组的 YAML，安装 Mike Farah yq v4 到模块的 `bin/yq`，并在 `/data/adb/rillproxy/hotspot.list` 中每行写一个需要使用共享策略的文件名，包含扩展名。重启服务后生效。列表外的配置保留各自的规则。
+- [共享策略](rillproxy/policies/hotspot.yaml) 包含 DNS、嗅探、分流顺序和规则源。运行时合并进私有副本，保留节点和策略组，控制端口请使用本机地址。规则按顺序匹配，国内和内网直连，Google 和境外走代理，Apple 和微软的指定 CDN 直连。
+- Mihomo 每 24 小时检查 8 个规则集。启用定时任务时，共享策略每小时第 17 分钟额外检查一次，仅重试缺失、为空或超过 36 小时的缓存。更新单个规则集无需重启热点或核心。首次使用需要能访问规则源。规则源、分流顺序和域名例外随模块升级。
+- 面板的「规则」页可以手动刷新。命令行支持 `rillproxyctl rules status`、`rillproxyctl rules update` 和 `rillproxyctl rules repair`。上次定时检查结果位于 `run/rules.log`。Geo 数据更新和订阅是独立任务，共享策略跳过订阅覆盖。
+- 升级保留本机文件、规则缓存、热点列表、端口及计划任务。安装包用 `package-files.txt` 指定模块数据文件。请保留仓库的配置模板，将私有数据放在手机或仓库外。
 
 ## 在模块中使用 Zashboard
 
@@ -35,12 +45,13 @@ Mihomo（clash）和 sing-box 支持 redirect、tproxy、mixed、enhance、tun�
 
 ## 构建与测试
 
-Linux x86_64 环境需要 JDK 17+、curl、Rust 1.89+、Android NDK、Node.js 24、pnpm 11、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
+Linux x86_64 环境需要 Python 3、PyYAML、JDK 17+、curl、Rust 1.89+、Android NDK、Node.js 24、pnpm 11、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 cargo test --manifest-path controller/Cargo.toml --locked
 ./build.sh
+python3 tests/policy.py rillproxy-*.zip
 ```
 
 - `controller/` 包含 Rust 控制器，处理进程识别、启停编排、并发锁、配置写入、应用 UID、Wi-Fi 策略和地址变更。

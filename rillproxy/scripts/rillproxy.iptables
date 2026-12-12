@@ -30,6 +30,7 @@ fi
 
 case "${bin_name}" in
   "clash")
+    [ ! -s "$rillproxy_run/hotspot.yaml" ] || clash_config="$rillproxy_run/hotspot.yaml"
     clash_mode=$(busybox awk '!/^ *#/ && /mode: / { print $2;found=1; exit } END{ if(!found) print "rules" }' "${clash_config}" 2>/dev/null)
 
     clash_enhanced_mode=$(busybox awk '!/^ *#/ && /enhanced-mode: / { print $2;found=1; exit } END{ if(!found) print "fake-ip" }' "${clash_config}" 2>/dev/null)

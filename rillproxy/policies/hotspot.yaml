@@ -1,0 +1,136 @@
+# Shared policy only. The device supplies the PROXY group and all nodes.
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  enhanced-mode: redir-host
+  default-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  proxy-server-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  nameserver-policy:
+    +.agentsmirror.com,ip.uuswduu.de:
+    - 223.5.5.5
+    - 119.29.29.29
+    +.luciferai.cc:
+    - https://1.1.1.1/dns-query#PROXY
+    - https://8.8.8.8/dns-query#PROXY
+    rule-set:meta-private:
+    - 223.5.5.5
+    - 119.29.29.29
+    rule-set:meta-google:
+    - https://1.1.1.1/dns-query#PROXY
+    - https://8.8.8.8/dns-query#PROXY
+    rule-set:sukka-apple-cdn,sukka-microsoft-cdn:
+    - 223.5.5.5
+    - 119.29.29.29
+    rule-set:meta-proxy:
+    - https://1.1.1.1/dns-query#PROXY
+    - https://8.8.8.8/dns-query#PROXY
+    rule-set:meta-cn:
+    - 223.5.5.5
+    - 119.29.29.29
+rules:
+- DOMAIN-SUFFIX,agentsmirror.com,DIRECT
+- DOMAIN,ip.uuswduu.de,DIRECT
+- DOMAIN-SUFFIX,luciferai.cc,PROXY
+- RULE-SET,meta-private,DIRECT
+- RULE-SET,meta-google,PROXY
+- RULE-SET,sukka-apple-cdn,DIRECT
+- RULE-SET,sukka-microsoft-cdn,DIRECT
+- RULE-SET,meta-proxy,PROXY
+- RULE-SET,meta-cn,DIRECT
+- RULE-SET,meta-private-ip,DIRECT,no-resolve
+- RULE-SET,meta-cn-ip,DIRECT
+- MATCH,PROXY
+profile:
+  store-selected: true
+rule-providers:
+  meta-private:
+    type: http
+    behavior: domain
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs
+    path: ./ruleset/meta-private.mrs
+  meta-google:
+    type: http
+    behavior: domain
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs
+    path: ./ruleset/meta-google.mrs
+  meta-proxy:
+    type: http
+    behavior: domain
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-!cn.mrs
+    path: ./ruleset/meta-proxy.mrs
+  meta-cn:
+    type: http
+    behavior: domain
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs
+    path: ./ruleset/meta-cn.mrs
+  meta-private-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs
+    path: ./ruleset/meta-private-ip.mrs
+  meta-cn-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    interval: 86400
+    proxy: PROXY
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs
+    path: ./ruleset/meta-cn-ip.mrs
+  sukka-apple-cdn:
+    type: http
+    behavior: domain
+    format: text
+    interval: 86400
+    proxy: PROXY
+    url: https://ruleset.skk.moe/Clash/domainset/apple_cdn.txt
+    path: ./ruleset/sukka-apple-cdn.txt
+  sukka-microsoft-cdn:
+    type: http
+    behavior: classical
+    format: text
+    interval: 86400
+    proxy: PROXY
+    url: https://ruleset.skk.moe/Clash/non_ip/microsoft_cdn.txt
+    path: ./ruleset/sukka-microsoft-cdn.txt
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    HTTP:
+      ports:
+      - 80
+      - 8080-8880
+      override-destination: true
+    TLS:
+      ports:
+      - 443
+      - 8443
+    QUIC:
+      ports:
+      - 443
+      - 8443

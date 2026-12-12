@@ -37,6 +37,33 @@ chmod +x mocks/stub
 for cmd in busybox getprop ip iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
 export PATH="$root/mocks:$PATH"
 "$ctl" profile | grep -q 'core=clash'
+# Upgrade values must survive literal shell metacharacters without copying scripts.
+cp rillproxy/settings.ini upgrade.ini
+cat > previous.ini <<'SETTINGS'
+name_clash_config='example.yaml'
+run_crontab="true"
+tproxy_port="12345"
+wifi_ssids_list=('Home | Wi-Fi' 'A&B')
+bin_path="ignored"
+SETTINGS
+"$shell" rillproxy/scripts/restore.settings previous.ini upgrade.ini
+head -n 4 previous.ini | while IFS= read -r setting; do grep -Fqx "$setting" upgrade.ini; done
+if grep -q '^bin_path=.*ignored' upgrade.ini; then exit 1; fi
+# A failed or empty download must leave the last usable file alone.
+sed -n '/^upfile() (/,/^)/p' rillproxy/scripts/rillproxy.tool > download.sh
+"$shell" -e <<'DOWNLOAD'
+. ./download.sh
+curl() { while [ "$1" != "-o" ]; do shift; done; printf %s "$content" > "$2"; return "$rc"; }
+echo original > asset
+rc=22 content=error
+if upfile asset https://example.invalid/file; then exit 1; fi
+rc=0 content=
+if upfile asset https://example.invalid/file; then exit 1; fi
+test "$(cat asset)" = original
+content=updated
+upfile asset https://example.invalid/file
+test "$(cat asset)" = updated && test "$(cat asset.bak)" = original
+DOWNLOAD
 # Check the actual service helper without launching the Android core.
 sed -n '/^prepare_clash_ipv6() {/,/^}/p' rillproxy/scripts/rillproxy.service > listener.sh
 "$shell" -e <<'LISTENER'

@@ -176,6 +176,7 @@ impl Controller {
             "profile" => return self.profile(),
             "hotspot" => return self.hotspot(&args[1..]),
             "options" => return self.options(),
+            "rules" => return self.rules(args.get(1).map(String::as_str).unwrap_or("status")),
             "panel" => return self.panel(&preferences::payload(args)?),
             _ => (),
         }

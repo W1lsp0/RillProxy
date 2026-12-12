@@ -58,8 +58,8 @@ const switches: Record<string, string> = {
   use_module_on_wifi_disconnect: "断开 Wi-Fi 时启用",
   use_ssid_matching: "匹配 Wi-Fi 名单",
   inotify_log_enabled: "网络切换日志",
-  run_crontab: "启用定时更新",
-  update_geo: "更新 Geo 数据",
+  run_crontab: "定时任务与规则检查",
+  update_geo: "更新独立 Geo 数据库",
   update_subscription: "更新订阅",
 };
 function selectCore() {

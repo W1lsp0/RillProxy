@@ -15,7 +15,7 @@ fi
 
 # Help function
 help() {
-    echo -e "${CYAN}Usage: $0 {start|stop|restart|profile|s <args>|i <args>|u|x|r|t <args>}${RESET}\n"
+    echo -e "${CYAN}Usage: $0 {start|stop|restart|profile|rules [status|update|repair]|s <args>|i <args>|u|x|r|t <args>}${RESET}\n"
     echo -e "  ${YELLOW}start${RESET}    : Start RillProxy (service and iptables)"
     echo -e "  ${YELLOW}stop${RESET}     : Stop RillProxy (iptables and service)"
     echo -e "  ${YELLOW}restart${RESET}  : Restart RillProxy and refresh rules"
@@ -42,6 +42,9 @@ case "$2" in *[!a-zA-Z0-9_-]*) exit 2 ;; esac
 
 # Argument handler
 case "$1" in
+    rules)
+        exec su -c "/data/adb/rillproxy/scripts/rillproxy.control rules ${2:-status}"
+        ;;
     start|stop|restart|profile)
         exec su -c "/data/adb/rillproxy/scripts/rillproxy.control $1"
         ;;

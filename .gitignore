@@ -2,3 +2,14 @@
 /webroot/
 /rillproxy-*.zip
 /payload/
+# Device-only material
+/rillproxy/run/
+/rillproxy/hotspot.list
+/rillproxy/clash/*
+!/rillproxy/clash/README.md
+!/rillproxy/clash/config.yaml
+!/rillproxy/clash/config_docs.yaml
+/rillproxy/bin/*
+!/rillproxy/bin/.bin
+/private/
+*.bak

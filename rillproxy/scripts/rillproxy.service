@@ -36,6 +36,11 @@ rillproxy_check_logs() {
     find "${rillproxy_run}" -maxdepth 1 -type f \( -name "*.log" -o -name "*.bak" \) -mtime +1 -exec rm -f {} +
 }
 
+uses_hotspot_policy() {
+  [ "$bin_name" = clash ] && [ -f "$rillproxy_dir/hotspot.list" ] &&
+    busybox grep -Fxq -e "$name_clash_config" "$rillproxy_dir/hotspot.list"
+}
+
 rillproxy_run_crontab() {
   stop_cron
   # Prepare crontab
@@ -44,6 +49,10 @@ rillproxy_run_crontab() {
 
   if [ "${run_crontab}" = "true" ]; then
     log Debug "crond enable"
+    if uses_hotspot_policy; then
+      # Mihomo refreshes providers daily. Retry only missing or stale caches.
+      echo "17 * * * * $scripts_dir/rillproxy.control rules repair >$rillproxy_run/rules.log 2>&1" >> "$rillproxy_run/root"
+    fi
     if [ "$update_subscription" = "true" ] || [ "$update_geo" = "true" ]; then
       if [ -n "${interva_update}" ]; then
         log Debug "Crontab interval: ${interva_update}."
@@ -57,7 +66,7 @@ rillproxy_run_crontab() {
       fi
     fi
     cat "${rillproxy_dir}/crontab.cfg" >> "${rillproxy_run}/root"
-    chmod 0644 "${rillproxy_run}/root"
+    chmod 0600 "${rillproxy_run}/root"
     # start crond with the "-c" option and keep it in the background
     nohup busybox crond -c "${rillproxy_run}" >/dev/null 2>&1 &
   else
@@ -90,10 +99,10 @@ rillproxy_ownership() {
   # Set ownership and permission of kernel directory
   chown -R ${rillproxy_user_group} ${rillproxy_dir}
   find "$rillproxy_dir/$bin_name" -type d -exec chmod 0755 {} +
-  find "$rillproxy_dir/$bin_name" -type f -exec chmod 0644 {} +
+  find "$rillproxy_dir/$bin_name" -type f -exec chmod 0600 {} +
 
   chown ${rillproxy_user_group} ${bin_path}
-  chmod 6755 ${bin_path}
+  chmod 0755 ${bin_path}
 
   chmod 0700 ${rillproxy_dir}/bin/yq
   chmod 0700 ${rillproxy_dir}/bin/curl
@@ -466,6 +475,14 @@ rillproxy_run_bin() {
       fi
       ;;
     clash)
+      if uses_hotspot_policy; then
+        policy_config="$rillproxy_run/hotspot.yaml"
+        if ! "$scripts_dir/prepare.policy" "$clash_config" "$policy_config"; then
+          log Error "Cannot prepare hotspot policy. Check bin/yq and the PROXY group."
+          exit 1
+        fi
+        clash_config="$policy_config"
+      fi
       prepare_clash
       prepare_clash_ipv6 || { log Error "Cannot prepare IPv6 TProxy listener"; exit 1; }
       if ${bin_path} -t -d "${rillproxy_dir}/${bin_name}" -f "${clash_config}" > "${rillproxy_run}/${bin_name}.log" 2>&1; then
@@ -718,7 +735,7 @@ start_rillproxy() {
 stop_rillproxy() {
   stop_cron
   "$scripts_dir/rillproxy.control" terminate || return 1
-  rm -f "$rillproxy_run/mihomo-runtime.yaml"
+  rm -f "$rillproxy_run/mihomo-runtime.yaml" "$rillproxy_run/hotspot.yaml"
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | $bin_name stopped ] /g" "$PROPFILE"
   TOAST=1 log Info "$bin_name stopped."
 }

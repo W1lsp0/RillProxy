@@ -52,7 +52,7 @@ if [ -d "/data/adb/rillproxy" ]; then
   temp_bak=$(mktemp -d "/data/adb/rillproxy-backup.XXXXXXXXXX") || abort "Backup failed"
   temp_dir="${temp_bak}"
   mv /data/adb/rillproxy/* "${temp_dir}/" || abort "Backup failed"
-  mv "$MODPATH/rillproxy/"* /data/adb/rillproxy/
+  mv "$MODPATH/rillproxy/"* /data/adb/rillproxy/ || abort "Upgrade failed. Backup: $temp_dir"
   backup_rillproxy="true"
 else
   mv "$MODPATH/rillproxy" /data/adb/
@@ -195,58 +195,11 @@ find_bin() {
 find_bin
 timeout 1 getevent -cl >/dev/null
 
-restore_ini() {
-  backup_ini="$temp_dir/settings.ini"
-  target_ini="/data/adb/rillproxy/settings.ini"
-  
-  # List of keys to restore (separate with spaces)
-  keys="network_mode bin_name ipv6 xclash_option renew update_subscription subscription_url_clash subscription_url_singbox name_clash_config clash_config name_provide_clash_config clash_provide_path enable_network_service_control use_module_on_wifi_disconnect use_module_on_wifi use_ssid_matching use_wifi_list_mode wifi_ssids_list inotify_log_enabled"
-  
-  for key in $keys; do
-      value=$(grep "^$key=" "$backup_ini")
-      if [ -n "$value" ]; then
-          # Escape special characters to make it safe for sed
-          esc_value=$(printf '%s\n' "$value" | sed -e 's/[&/\]/\\&/g')
-          
-          if grep -q "^$key=" "$target_ini"; then
-              # Replace old line
-              # sed -i "s|^$key=.*|$value|" "$target_ini"
-              sed -i "s|^$key=.*|$esc_value|" "$target_ini"
-          else
-              # Append at the end of the file
-              echo "$value" >> "$target_ini"
-          fi
-          ui_print "— Restored: $key"
-      else
-          ui_print "— Skipped: $key not found in backup"
-      fi
-  done
-}
-
-apply_ini() {
-  ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  ui_print "— Would you like to restore settings.ini?"
-  ui_print "— [ Vol UP(+): Yes ]"
-  ui_print "— [ Vol DOWN(-): No ]"
-  START_TIME=$(date +%s)
-  while true ; do
-    NOW_TIME=$(date +%s)
-    timeout 1 getevent -lc 1 2>&1 | grep KEY_VOLUME > "$TMPDIR/events"
-    if [ $(( NOW_TIME - START_TIME )) -gt 9 ]; then
-      ui_print "— Skipped restoring settings.ini"
-      break
-    elif $(cat $TMPDIR/events | grep -q KEY_VOLUMEUP); then
-      restore_ini
-      break
-    elif $(cat $TMPDIR/events | grep -q KEY_VOLUMEDOWN); then
-      ui_print "— Skipped restoring settings.ini"
-      break
-    fi
-  done
-}
-
-apply_ini
-timeout 1 getevent -cl >/dev/null
+# Preserve ports, selected files and schedules without importing old code.
+if [ "$backup_rillproxy" = true ] && [ -s "$temp_dir/settings.ini" ]; then
+  /system/bin/sh /data/adb/rillproxy/scripts/restore.settings "$temp_dir/settings.ini" /data/adb/rillproxy/settings.ini ||
+    abort "Failed to restore settings. Backup: $temp_dir"
+fi
 
 # Restore backup configurations if present
 if [ "${backup_rillproxy}" = "true" ]; then
@@ -258,7 +211,12 @@ if [ "${backup_rillproxy}" = "true" ]; then
   ui_print "     ↳  v2fly"
   restore_config() {
     config_dir="$1"
-    [ -d "${temp_dir}/${config_dir}" ] && cp -rf "${temp_dir}/${config_dir}/"* "/data/adb/rillproxy/${config_dir}/"
+    [ -d "$temp_dir/$config_dir" ] || return 0
+    # Avoid reintroducing the empty template and example as selectable profiles.
+    if [ "$config_dir" = clash ] && ls "$temp_dir/clash/"*.y*ml >/dev/null 2>&1; then
+      rm -f /data/adb/rillproxy/clash/config.yaml /data/adb/rillproxy/clash/config_docs.yaml
+    fi
+    cp -a "$temp_dir/$config_dir/." "/data/adb/rillproxy/$config_dir/" || abort "Restore failed. Backup: $temp_dir"
   }
   for dir in clash xray v2fly sing-box hysteria; do
     restore_config "$dir"
@@ -268,7 +226,7 @@ if [ "${backup_rillproxy}" = "true" ]; then
     kernel_name="$1"
     if [ ! -f "/data/adb/rillproxy/bin/$kernel_name" ] && [ -f "${temp_dir}/bin/${kernel_name}" ]; then
       ui_print "— Restoring kernel ${kernel_name}..."
-      cp -rf "${temp_dir}/bin/${kernel_name}" "/data/adb/rillproxy/bin/${kernel_name}"
+      cp -p "${temp_dir}/bin/${kernel_name}" "/data/adb/rillproxy/bin/${kernel_name}" || abort "Core restore failed"
     fi
   }
 
@@ -277,12 +235,10 @@ if [ "${backup_rillproxy}" = "true" ]; then
   done
 
   ui_print "— Restoring..."
-  ui_print "     ↳  *.logs"
-  ui_print "     ↳  rillproxy.pid"
-  ui_print "     ↳  uid.list"
-  cp -rf "${temp_dir}/run/"* "/data/adb/rillproxy/run/"
-
-  ui_print "— Restoring..."
+  # PIDs, locks and generated runtime profiles never survive an upgrade.
+  if [ -f "$temp_dir/hotspot.list" ]; then
+    cp -p "$temp_dir/hotspot.list" /data/adb/rillproxy/ || abort "Profile list restore failed"
+  fi
   ui_print "     ↳  ap.list.cfg"
   ui_print "     ↳  crontab.cfg"
   ui_print "     ↳  package.list.cfg"

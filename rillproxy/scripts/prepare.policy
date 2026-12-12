@@ -1,0 +1,24 @@
+#!/system/bin/sh
+# Shared policy is opt-in by exact filename. Never edit the source profile.
+set -eu
+base=/data/adb/rillproxy
+source_file="$1"
+dest="$2"
+[ -f "$source_file" ] && [ "$source_file" != "$dest" ] || exit 1
+umask 077
+tmp=$(mktemp "$base/run/policy.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+export POLICY="$base/policies/hotspot.yaml"
+"$base/bin/yq" '
+  load(strenv(POLICY)) as $p |
+  .dns = $p.dns |
+  .sniffer = $p.sniffer |
+  .profile = $p.profile |
+  .rules = $p.rules |
+  .rule-providers = $p.rule-providers |
+  .mode = "rule" |
+  .allow-lan = false
+' "$source_file" >"$tmp"
+"$base/bin/yq" -e '(.proxy-groups[] | select(.name == "PROXY")) and
+   (.rules[-1] == "MATCH,PROXY") and ((.rule-providers | length) > 0)' "$tmp" >/dev/null
+mv -f "$tmp" "$dest"

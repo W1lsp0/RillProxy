@@ -104,7 +104,7 @@ impl Client {
 }
 
 impl Controller {
-    pub fn panel(&self, input: &Value) -> Result<()> {
+    fn api_client(&self) -> Result<Client> {
         if self.pid()?.is_none() {
             return Err("请先启动代理".into());
         }
@@ -137,11 +137,69 @@ impl Controller {
         if secret.contains(['\n', '\r']) {
             return Err("控制器密钥格式无效".into());
         }
-        let client = Client {
-            curl: self.path("bin/curl"),
+        let bundled = self.path("bin/curl");
+        Ok(Client {
+            curl: if bundled.is_file() {
+                bundled
+            } else {
+                "/system/bin/curl".into()
+            },
             port: port.ok_or("请在配置文件中启用本地控制端口")?,
             secret,
-        };
+        })
+    }
+
+    pub fn rules(&self, action: &str) -> Result<()> {
+        if !matches!(action, "status" | "update" | "repair") {
+            return Err("rules status|update|repair".into());
+        }
+        let client = self.api_client()?;
+        let raw = client.get("/providers/rules")?;
+        let providers = raw["providers"].as_object().ok_or("未找到规则集")?;
+        let mut failures = 0;
+        for (name, data) in providers {
+            if data["vehicleType"] != "HTTP" {
+                continue;
+            }
+            let count = data["ruleCount"].as_u64().unwrap_or(0);
+            let encoded = component(name)?;
+            let age = ["mrs", "txt"]
+                .iter()
+                .filter_map(|ext| {
+                    let file = self.path("clash/ruleset").join(format!("{encoded}.{ext}"));
+                    fs::metadata(file).ok()?.modified().ok()?.elapsed().ok()
+                })
+                .min();
+            let stale = needs_refresh(count, age);
+            if action == "update" || (action == "repair" && stale) {
+                let path = format!("/providers/rules/{encoded}");
+                if client
+                    .call("PUT", &path, Value::Null)
+                    .and_then(|_| client.get("/providers/rules"))
+                    .is_ok_and(|v| v["providers"][name]["ruleCount"].as_u64().unwrap_or(0) > 0)
+                {
+                    println!("{encoded} updated");
+                } else {
+                    failures += 1;
+                    eprintln!("{encoded} refresh failed");
+                }
+            } else {
+                println!(
+                    "{} {} {}",
+                    encoded,
+                    count,
+                    data["updatedAt"].as_str().unwrap_or("-")
+                );
+            }
+        }
+        if failures > 0 {
+            return Err(format!("{failures} 个规则集更新失败").into());
+        }
+        Ok(())
+    }
+
+    pub fn panel(&self, input: &Value) -> Result<()> {
+        let client = self.api_client()?;
         let name = input["name"].as_str().unwrap_or("");
         let result = match input["op"].as_str() {
             Some("read") => client.dashboard()?,
@@ -233,4 +291,16 @@ impl Controller {
 fn encoded_names() {
     assert_eq!(component("A /?#").unwrap(), "A%20%2F%3F%23");
     assert!(component("..").is_err());
+}
+
+fn needs_refresh(count: u64, age: Option<Duration>) -> bool {
+    count == 0 || age.is_none_or(|d| d >= Duration::from_secs(36 * 3600))
+}
+
+#[test]
+fn stale_cache() {
+    assert!(needs_refresh(1, None));
+    assert!(needs_refresh(0, Some(Duration::ZERO)));
+    assert!(!needs_refresh(2, Some(Duration::from_secs(86400))));
+    assert!(needs_refresh(2, Some(Duration::from_secs(36 * 3600))));
 }

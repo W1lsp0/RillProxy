@@ -41,6 +41,8 @@ jobs:
           cargo test --manifest-path controller/Cargo.toml --locked
           npm install -g pnpm@11.20.0
           ./build.sh
+          python3 -m pip install PyYAML==6.0.3
+          python3 tests/policy.py rillproxy-*.zip
           mkdir -p /tmp/rillproxy
           unzip -q rillproxy-*.zip -d /tmp/rillproxy
 
