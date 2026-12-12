@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn edit_profile() {
         let original = include_str!("../../rillproxy/settings.ini");
-        let args = ["sing-box", "mixed", "true", "true"].map(String::from);
+        let args = ["sing-box", "mixed", "false", "true"].map(String::from);
         let output = edit(original, &args).unwrap();
         assert!(output.contains("network_mode=\"mixed\""));
         assert_eq!(
