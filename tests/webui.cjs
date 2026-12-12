@@ -1,66 +1,59 @@
-const {chromium}=require('playwright-core'),assert=require('assert');
-(async()=>{
-const browser=await chromium.launch({executablePath:process.env.CHROME || '/usr/bin/google-chrome',args:['--no-sandbox']})
-try{
-let page=await browser.newPage({viewport:{width:393,height:852}})
-page.setDefaultTimeout(2000)
-page.on('pageerror',console.error)
-const url=require('node:url').pathToFileURL(require('node:path').resolve(__dirname,'../webroot/index.html')).href
-await page.goto(url)
-assert.equal(await page.textContent('#state'),'未连接')
-await page.addInitScript(()=>{
-let live=true, core='clash',mode='tproxy',network='false'
-window.ksu={exec(command,opts,callback){
-const args=command.split(' ')
-if(args[1]==="apps") return window[callback](0,"+com.example.reader\ncom.example.reader\ncom.example.music","")
-if(args[1]==='stop')live=false
-if(args[1]==='start')live=true
-const done=data=>window[callback](0,JSON.stringify(data),'')
-const decode=()=>JSON.parse(new TextDecoder().decode(Uint8Array.from(args[2].match(/../g),v=>parseInt(v,16))))
-if(args[1]==='options')return done({clash:{selected:'main.yaml',files:['main.yaml','backup.yaml']},xray:{selected:'test.json',files:['test.json']},ssids:[],tproxy_port:'9898',redir_port:'9797',interva_update:'0 0 * * *'})
-if(args[1]==='apply'){const input=decode();core=input.core;mode=input.mode;network=input.network}
-if(args[1]==='panel'){
- const input=decode()
- if(input.op==='read')return done({mode:'rule',log:'info',up:102400,down:2097152,connections:6,groups:[{name:'节点选择',kind:'Selector',now:'香港 01',nodes:[{name:'香港 01',delay:32},{name:'东京 02'}]}]})
- if(input.op==='delay')return done({delay:78})
- return done([])
-}
-if(command.includes('am start'))throw Error('Browser launch')
-window[callback](0,command.startsWith('tail')?'Log test':('core='+core+'\nmode='+mode+'\nnetwork='+network+'\nipv6=false\nfilter=blacklist\npid='+(live?32147:0)+'\nrss='+(live?68500:0)+'\nport=9090\nstale=false\n'),'')
-}}
-})
-await page.reload()
-await page.waitForSelector('#dashboard:visible',{timeout:2000})
-await page.screenshot({path:require('node:path').resolve(__dirname,'../docs/webui-preview.png'),fullPage:true})
-await page.click('#dashboard')
-await page.click('.entry .action >> nth=1')
-assert.equal(await page.locator('.entry .action').nth(1).textContent(),'78 ms')
-await page.screenshot({path:require('node:path').resolve(__dirname,'../docs/proxy-preview.png'),fullPage:true})
-await page.click('[data-view="rules"]')
-await page.fill('#content input','example')
-await page.click('#content button')
-await page.click('[data-tab="settings"]')
-await page.selectOption('#config','backup.yaml')
-assert.equal(await page.inputValue('#config'),'backup.yaml')
-await page.click('[data-tab="home"]')
-await page.click('#power')
-await page.click('[data-tab="settings"]')
-await page.selectOption('#core','xray')
-assert.equal(await page.locator('#mode option').count(),1)
-await page.click('#network')
-await page.click('#save')
-await page.click('[value="save"]'); await page.waitForTimeout(100)
-assert.equal(await page.inputValue('#core'),'xray')
-assert(await page.isChecked('#network'))
-await page.click('[data-tab="apps"]'); await page.fill("#search","music"); await page.check("#list input"); await page.click("#apply"); await page.click('[value="save"]'); await page.waitForTimeout(100); await page.click('[data-tab="home"]')
-await page.click('#power')
-await page.click('#restart')
-await page.click('[data-tab="logs"]')
-assert.equal(await page.innerText('pre'),'Log test')
-await page.setViewportSize({width:320,height:690})
-await page.emulateMedia({colorScheme:'dark'})
-await page.click('[data-tab="settings"]')
-assert(await page.evaluate(()=>document.body.scrollWidth<=320))
-console.log('OK')
-}finally{await browser.close()}
+const {chromium} = require("playwright-core")
+const assert = require('node:assert/strict')
+const http=require('node:http')
+const fs=require('node:fs')
+const path=require('node:path')
+
+;(async()=>{
+ const {createMockServer}=await import('./mock-server.mjs')
+ const mock=await createMockServer({port:0,groups:3,nodes:7,connections:6})
+ const root=path.resolve(__dirname,'../webroot')
+ const server=http.createServer((req,res)=>{
+   const url=new URL(req.url,'http://localhost')
+   const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname))
+   if(!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return}
+   res.setHeader('Content-Type',({'.css':'text/css','.js':'text/javascript','.html':'text/html','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream')
+   fs.createReadStream(file).pipe(res)
+ })
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--no-sandbox']})
+ try{
+   const page=await browser.newPage({viewport:{width:393,height:852},locale:'zh-CN'})
+   page.setDefaultTimeout(5000)
+   const errors=[]
+   page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)})
+   await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort())
+   await page.addInitScript(port=>{
+     window.ksu={exec(command,opts,callback){
+       const args=command.split(' ')
+       if(args[1]==='profile')return window[callback](0,'core=clash\npid=3201\nmode=enhance\nfilter=blacklist\nipv6=true\nnetwork=false\nrss=93220\nport='+port+'\nstale=false\n','')
+       if(args[1]==='options')return window[callback](0,JSON.stringify({clash:{selected:'main.yaml',files:['main.yaml','travel.yaml']},ssids:['Home'],redir_port:'9797',tproxy_port:'9898',interva_update:'0 0 * * *'}),'')
+       if(args[1]==='apps')return window[callback](0,'+com.example.app\ncom.example.app\ncom.example.browser','')
+       throw Error('Unexpected command')
+     }}
+   },mock.port)
+   await page.goto('http://127.0.0.1:'+server.address().port+'/')
+   await page.waitForSelector('#rp-open')
+   await page.waitForTimeout(1200)
+   console.log(await page.locator('body').innerText().then(t=>t.slice(0,170)))
+   await page.screenshot({path:path.resolve(__dirname,'../docs/proxy-preview.png')})
+   await page.click('#rp-open')
+   await page.selectOption('#rp-config','travel.yaml')
+   assert.equal(await page.inputValue('#rp-config'),'travel.yaml')
+   await page.waitForTimeout(420)
+   await page.screenshot({path:path.resolve(__dirname,'../docs/webui-preview.png')})
+   await page.getByRole('button',{name:'应用分流'}).click()
+   await page.getByText('com.example.browser').waitFor()
+   await page.locator('dialog[open] button[aria-label="关闭"]').click()
+   await page.getByText('Group-000',{exact:false}).first().waitFor()
+   for (const title of ['概览','连接','日志','规则','设置','代理']){
+     await page.locator('nav button').filter({hasText:title}).first().click()
+     await page.waitForTimeout(300)
+   }
+   await page.setViewportSize({width:320,height:690})
+   await page.emulateMedia({colorScheme:'dark'})
+   assert(await page.evaluate(()=>document.body.scrollWidth<=320))
+   assert.deepEqual(errors,[])
+   console.log('Dashboard and module controls passed')
+ }finally{await browser.close();server.close();await mock.close()}
 })()

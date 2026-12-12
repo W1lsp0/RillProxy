@@ -1,7 +1,4 @@
 /controller/target/
-/ui/node_modules/
-/webroot/app.js
+/webroot/
 /rillproxy-*.zip
 /payload/
-/webroot/style.css
-/webroot/lucide.LICENSE

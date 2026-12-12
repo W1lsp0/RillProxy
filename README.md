@@ -1,20 +1,17 @@
 # RillProxy
 
-RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.2.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 是面向 Android Root 设备的透明代理管理模块。当前版本为 **v0.3.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
-## 模块内管理
+## 在模块中使用 Zashboard
 
-| 页面 | 操作 |
-| --- | --- |
-| 概览 | 查看服务、当前文件和内存占用，启动、停止或重启代理 |
-| 代理 | 切换模式、策略与节点，进行单节点或分组延迟测试，查看流量、连接和规则，更新已有代理与规则提供者 |
-| 应用 | 搜索包名，维护黑白名单 |
-| 日志 | 查看核心、服务与网络切换日志，调整核心日志级别 |
-| 设置 | 切换配置文件，设置透明代理端口、IPv6、Wi-Fi 策略、SSID 名单和定时更新 |
+打开 KernelSU 中的 RillProxy 即进入代理页。面板资源随模块安装，默认连接当前核心的本机控制端口。配置文件若设置了 API 密钥，请在面板的后端设置中填写。
 
-代理页通过设备上的 Rust 控制器访问本机 Clash API。需要安装 curl，带密钥的配置还需 yq。实际功能取决于核心及其 API 支持。代理模式和日志级别即时生效，重启后以文件为准。保存服务配置或应用名单会重启正在运行的服务。配置文件来自对应核心目录，不会上传。
+- 在代理页切换策略、节点和代理模式，测速或更新代理提供者。
+- 在概览、连接、日志、规则和设置页使用 Zashboard 原生工具。
+- 点击顶部的 **RillProxy 或当前配置名**，可切换核心和文件，调整端口、IPv6、Wi-Fi 策略、更新任务与应用分流。保存时会重启正在运行的服务。
+- 未启动服务时，仍可从顶部进入模块设置。核心需支持 Clash API 才能使用 Zashboard 的实时功能。
 
-<img src="docs/webui-preview.png" width="276" alt="概览示例"> <img src="docs/proxy-preview.png" width="276" alt="代理管理示例">
+<img src="docs/proxy-preview.png" width="276" alt="代理页测试示例"> <img src="docs/webui-preview.png" width="276" alt="模块控制示例">
 
 ## 使用
 
@@ -37,7 +34,7 @@ Mihomo（clash）和 sing-box 支持 redirect、tproxy、mixed、enhance、tun�
 
 ## 构建与测试
 
-Linux x86_64 环境需要 Rust 1.89+、Android NDK、Node.js、npm、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
+Linux x86_64 环境需要 Rust 1.89+、Android NDK、Node.js 24、pnpm 11、zip 和 unzip。将 ANDROID_NDK_HOME 指向 NDK 根目录。
 
 ```sh
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
@@ -47,9 +44,9 @@ cargo test --manifest-path controller/Cargo.toml --locked
 
 - `controller/` 包含 Rust 控制器，处理进程识别、启停编排、并发锁、配置写入、应用 UID、Wi-Fi 策略和地址变更。
 - `rillproxy/scripts/` 保留 Android Shell 适配，包括核心启动参数、规则下发、订阅和工具更新。
-- `ui/` 使用 TypeScript、Tailwind CSS 和 Lucide。构建产物放在 `webroot/`，离线运行。
+- `dashboard/` 基于 Vue、TypeScript、Tailwind CSS 和 daisyUI。构建产物放在 `webroot/`，离线运行。
 - `tests/smoke.sh` 需要 mksh 和 BusyBox，在临时目录模拟系统网络命令。浏览器测试 `node tests/webui.cjs` 需要 playwright-core 和 Chrome，可通过 CHROME 指定路径。测试使用模拟数据并生成预览截图。
 
 ## 来源
 
-基于 [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150) 修改，保留 [GPL-3.0 许可证](LICENSE)。旧版文档存放于 `docs/upstream/`，其中的路径和命令仅适用于旧项目。界面导航参考 [CustomMyKeymint](https://github.com/ITxiao6666/CustomMyKeymint/tree/4cd0ff6/webui/src/vue)。
+基于 [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150) 修改，保留 [GPL-3.0 许可证](LICENSE)。旧版文档存放于 `docs/upstream/`，其中的路径和命令仅适用于旧项目。WebUI 基于 [Zashboard 3.30.0](https://github.com/Zephyruso/zashboard/tree/a35833e)，原项目使用 [MIT 许可证](dashboard/LICENSE)。

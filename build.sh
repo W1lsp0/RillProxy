@@ -19,8 +19,12 @@ build_controller armv7-linux-androideabi armv7a-linux-androideabi arm
 build_controller x86_64-linux-android x86_64-linux-android x64
 build_controller i686-linux-android i686-linux-android x86
 
-npm ci --prefix ui --ignore-scripts --no-audit --no-fund
-npm run build --prefix ui
+(
+  cd dashboard
+  pnpm install --frozen-lockfile --ignore-scripts
+  pnpm run build:no-fonts
+  cp LICENSE ../webroot/ZASHBOARD-LICENSE.txt
+)
 version=$(sed -n 's/^version=//p' module.prop)
 archive="rillproxy-$version.zip"
 rm -f "$archive"

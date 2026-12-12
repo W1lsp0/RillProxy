@@ -77,6 +77,7 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
           cargo test --manifest-path controller/Cargo.toml --locked
           chmod +x build.sh
+          npm install -g pnpm@11.20.0
           ./build.sh
 
       # 6. Create GitHub Release

@@ -18,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/checkout@v4.1.0
         with:
           fetch-depth: 0
@@ -36,6 +39,7 @@ jobs:
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
           cargo test --manifest-path controller/Cargo.toml --locked
+          npm install -g pnpm@11.20.0
           ./build.sh
           mkdir -p /tmp/rillproxy
           unzip -q rillproxy-*.zip -d /tmp/rillproxy

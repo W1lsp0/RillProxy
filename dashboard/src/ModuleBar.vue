@@ -1,0 +1,401 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from "vue";
+import {
+  ArrowPathIcon,
+  ChevronDownIcon,
+  PowerIcon,
+  XMarkIcon,
+} from "@heroicons/vue/24/outline";
+import { encode, localProfile, run } from "./module";
+import { backendProbe } from "./assembly/version";
+
+const profile = localProfile!;
+const running = Number(profile.pid) > 0;
+const busy = ref(false),
+  error = ref(profile.error || "");
+const dialog = ref<HTMLDialogElement>();
+const section = ref("服务配置");
+const cores: Record<string, string> = {
+  clash: "Mihomo / Clash",
+  "sing-box": "sing-box",
+  xray: "Xray",
+  v2fly: "V2Fly",
+  hysteria: "Hysteria",
+};
+const modes = computed(() =>
+  ["xray", "v2fly"].includes(form.core)
+    ? ["tproxy"]
+    : form.core === "hysteria"
+      ? ["tproxy", "redirect", "enhance"]
+      : ["tproxy", "redirect", "enhance", "mixed", "tun"],
+);
+const form = reactive<Record<string, string>>({
+  core: profile.core,
+  mode: profile.mode,
+  network: profile.network,
+  ipv6: profile.ipv6,
+  file: "",
+});
+const files = ref<Record<string, { files: string[]; selected: string }>>({});
+const activeFile = computed(() => files.value[profile.core]?.selected);
+const search = ref(""),
+  packages = ref<string[]>([]),
+  marked = ref(new Set<string>());
+const filter = ref(
+  profile.filter?.startsWith("white") ? "whitelist" : "blacklist",
+);
+const shown = computed(() =>
+  packages.value.filter((p) =>
+    p.toLowerCase().includes(search.value.toLowerCase()),
+  ),
+);
+const switches: Record<string, string> = {
+  ipv6: "IPv6 支持",
+  network: "Wi-Fi 自动启停",
+  use_module_on_wifi: "连接 Wi-Fi 时启用",
+  use_module_on_wifi_disconnect: "断开 Wi-Fi 时启用",
+  use_ssid_matching: "匹配 Wi-Fi 名单",
+  inotify_log_enabled: "网络切换日志",
+  run_crontab: "启用定时更新",
+  update_geo: "更新 Geo 数据",
+  update_subscription: "更新订阅",
+};
+function selectCore() {
+  form.file = files.value[form.core]?.selected || "";
+  if (!modes.value.includes(form.mode)) form.mode = modes.value[0];
+}
+async function load() {
+  try {
+    const opts = JSON.parse(await run("options"));
+    for (const key in cores) files.value[key] = opts[key];
+    for (const key in opts)
+      if (typeof opts[key] === "string") form[key] = opts[key];
+    form.ssids = opts.ssids.join("\n");
+    selectCore();
+  } catch (e) {
+    error.value = String(e);
+  }
+}
+onMounted(async () => {
+  await load();
+  if (!running || !Number(profile.port)) dialog.value?.showModal();
+});
+async function openApps() {
+  section.value = "应用分流";
+  if (packages.value.length) return;
+  try {
+    const apps = new Set<string>();
+    for (const line of (await run("apps")).split(/\r?\n/)) {
+      const name = line.replace(/^\+/, "");
+      if (!/^(?:\d+:)?[\w]+(?:\.[\w]+)+$/.test(name)) continue;
+      if (line.startsWith("+")) marked.value.add(name);
+      apps.add(name);
+    }
+    packages.value = [...apps].sort(
+      (a, b) =>
+        Number(marked.value.has(b)) - Number(marked.value.has(a)) ||
+        a.localeCompare(b),
+    );
+  } catch (e) {
+    error.value = String(e);
+  }
+}
+const pending = ref("");
+function save() {
+  if (section.value === "应用分流") {
+    if (!marked.value.size && filter.value === "whitelist") {
+      error.value = "白名单至少需要一个应用";
+      return;
+    }
+    pending.value = ["filter", filter.value, ...marked.value].join(" ");
+  } else {
+    if (!files.value[form.core]?.files.includes(form.file)) {
+      error.value = "请选择一个配置文件";
+      return;
+    }
+    pending.value =
+      "apply " +
+      encode({ ...form, ssids: form.ssids.split("\n").filter(Boolean) });
+  }
+}
+async function execute(command: string) {
+  if (busy.value) return;
+  pending.value = "";
+  busy.value = true;
+  error.value = "";
+  try {
+    await run(command);
+    location.reload();
+  } catch (e) {
+    error.value = String(e);
+    busy.value = false;
+    if (!dialog.value?.open) dialog.value?.showModal();
+  }
+}
+</script>
+
+<template>
+  <div
+    class="bg-base-100 border-base-content/10 flex min-w-0 items-center gap-2 border-b px-4 py-2"
+    style="padding-top: calc(0.5rem + env(safe-area-inset-top))"
+  >
+    <button
+      id="rp-open"
+      class="flex min-w-0 flex-1 items-center gap-2 text-left"
+      @click="dialog?.showModal()"
+    >
+      <span
+        class="size-2 shrink-0 rounded-full"
+        :class="running ? 'bg-success' : 'bg-base-content/30'"
+      />
+      <span class="min-w-0">
+        <strong class="block text-sm">RillProxy</strong>
+        <span class="text-base-content/60 block truncate text-xs">{{
+          busy
+            ? "正在操作…"
+            : !running
+              ? "已停止 · 点击管理"
+              : backendProbe?.status === "failed"
+                ? "连接失败 · 点击检查配置"
+                : activeFile || profile.core
+        }}</span>
+      </span>
+      <ChevronDownIcon class="size-4 shrink-0" />
+    </button>
+    <button
+      class="btn btn-ghost btn-sm btn-square"
+      aria-label="重启服务"
+      :disabled="busy || !running"
+      @click="
+        pending = 'restart';
+        dialog?.showModal();
+      "
+    >
+      <ArrowPathIcon class="size-5" />
+    </button>
+    <button
+      id="rp-power"
+      class="btn btn-sm"
+      :disabled="busy"
+      @click="
+        running
+          ? ((pending = 'stop'), dialog?.showModal())
+          : execute(profile.stale === 'true' ? 'stop' : 'start')
+      "
+    >
+      <PowerIcon class="size-4" />{{
+        running ? "停止" : profile.stale === "true" ? "清理" : "启动"
+      }}
+    </button>
+  </div>
+  <dialog
+    ref="dialog"
+    class="modal modal-bottom sm:modal-middle"
+    @close="pending = ''"
+    @cancel="busy && $event.preventDefault()"
+  >
+    <div
+      class="modal-box flex max-h-[88dvh] flex-col gap-5 overflow-hidden p-6"
+    >
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="font-semibold">RillProxy</h2>
+          <p class="text-base-content/60 mt-1 text-xs tabular-nums">
+            {{
+              running
+                ? profile.core +
+                  " · " +
+                  profile.mode +
+                  " · PID " +
+                  profile.pid +
+                  " · " +
+                  (+profile.rss / 1024).toFixed(1) +
+                  " MiB"
+                : "服务已停止"
+            }}
+          </p>
+        </div>
+        <button
+          class="btn btn-ghost btn-sm btn-square"
+          :disabled="busy"
+          aria-label="关闭"
+          @click="dialog?.close()"
+        >
+          <XMarkIcon class="size-5" />
+        </button>
+      </header>
+      <p v-if="error" role="alert" class="text-error break-all text-sm">
+        {{ error }}
+      </p>
+      <div v-if="busy" class="flex items-center gap-3 py-5">
+        <span class="loading loading-spinner loading-sm" />正在应用，请稍候…
+      </div>
+      <template v-else-if="pending">
+        <p>
+          {{
+            pending === "stop"
+              ? "停止代理服务？"
+              : pending === "restart"
+                ? "重启代理服务？"
+                : running
+                  ? "保存后会重启服务，网络可能短暂中断。"
+                  : "保存配置，下次启动时生效。"
+          }}
+        </p>
+        <div class="grid grid-cols-2 gap-3">
+          <button class="btn" @click="pending = ''">取消</button
+          ><button class="btn btn-primary" @click="execute(pending)">
+            确认
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="tabs tabs-box flex-nowrap">
+          <button
+            class="tab flex-1"
+            :class="{ 'tab-active': section === '服务配置' }"
+            @click="section = '服务配置'"
+          >
+            服务配置
+          </button>
+          <button
+            class="tab flex-1"
+            :class="{ 'tab-active': section === '应用分流' }"
+            @click="openApps"
+          >
+            应用分流
+          </button>
+        </div>
+        <div
+          v-if="section === '服务配置'"
+          class="rp-fields min-h-0 overflow-y-auto text-sm"
+        >
+          <label
+            >代理核心<select
+              v-model="form.core"
+              class="select select-sm"
+              @change="selectCore"
+            >
+              <option v-for="(label, key) in cores" :key="key" :value="key">
+                {{ label }}
+              </option>
+            </select></label
+          >
+          <label class="!block"
+            >配置文件<select
+              id="rp-config"
+              v-model="form.file"
+              class="select mt-2 !w-full"
+            >
+              <option v-for="file in files[form.core]?.files" :key="file">
+                {{ file }}
+              </option>
+            </select></label
+          >
+          <label
+            >网络模式<select v-model="form.mode" class="select select-sm">
+              <option v-for="mode in modes" :key="mode">{{ mode }}</option>
+            </select></label
+          >
+          <label v-for="(label, key) in switches" :key="key"
+            >{{ label
+            }}<input
+              v-model="form[key]"
+              type="checkbox"
+              true-value="true"
+              false-value="false"
+              class="toggle toggle-primary toggle-sm"
+          /></label>
+          <label
+            >Wi-Fi 名单<select
+              v-model="form.use_wifi_list_mode"
+              class="select select-sm"
+            >
+              <option value="blacklist">黑名单</option>
+              <option value="whitelist">白名单</option>
+            </select></label
+          >
+          <textarea
+            v-model="form.ssids"
+            class="textarea w-full"
+            placeholder="每行一个 Wi-Fi 名称"
+          />
+          <label
+            >TProxy 端口<input
+              v-model="form.tproxy_port"
+              class="input input-sm"
+              inputmode="numeric"
+          /></label>
+          <label
+            >Redirect 端口<input
+              v-model="form.redir_port"
+              class="input input-sm"
+              inputmode="numeric"
+          /></label>
+          <label
+            >Cron 表达式<input
+              v-model="form.interva_update"
+              class="input input-sm"
+          /></label>
+        </div>
+        <template v-else>
+          <select v-model="filter" class="select w-full">
+            <option value="blacklist">黑名单 · 所选应用直连</option>
+            <option value="whitelist">白名单 · 仅代理所选应用</option>
+          </select>
+          <input
+            v-model="search"
+            type="search"
+            placeholder="搜索包名"
+            class="input w-full"
+          />
+          <div class="rp-fields min-h-0 overflow-y-auto text-sm">
+            <label v-for="p in shown" :key="p"
+              ><span class="break-all">{{ p }}</span
+              ><input
+                v-model="marked"
+                class="checkbox checkbox-primary checkbox-sm shrink-0"
+                type="checkbox"
+                :value="p"
+            /></label>
+          </div>
+        </template>
+        <div class="flex gap-3">
+          <button
+            class="btn flex-1"
+            @click="
+              running
+                ? (pending = 'restart')
+                : execute(profile.stale === 'true' ? 'stop' : 'start')
+            "
+          >
+            {{
+              running
+                ? "重启服务"
+                : profile.stale === "true"
+                  ? "清理残留"
+                  : "启动服务"
+            }}
+          </button>
+          <button class="btn btn-primary flex-1" @click="save">
+            保存{{ section === "应用分流" ? "名单" : "配置" }}
+          </button>
+        </div>
+      </template>
+    </div>
+  </dialog>
+</template>
+
+<style scoped>
+.rp-fields label {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0;
+}
+.rp-fields select,
+.rp-fields input:not([type="checkbox"]) {
+  width: 53%;
+}
+</style>
