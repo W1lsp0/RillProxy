@@ -14,6 +14,8 @@ pref="100"
 # disable or enable QUIC using iptables rules. Note that this may cause some websites to become inaccessible.
 quic="enable"
 clash_dns_forward="enable"
+udp_mark="0x52000000/0xff000000"
+udp_device=rpudp0
 fake_ip_range=""
 
 # ex: 7.1.1
@@ -340,6 +342,50 @@ stop_redirect() {
   fi
 }
 
+# Mihomo TPROXY must bind a reply socket on the remote UDP port. Android
+# apps listening on [::]:port can own that port already. A non-auto-routing
+# TUN writes replies at IP level and still uses the same Mihomo rule engine.
+start_client_udp() {
+  local family=4
+  [ "$iptables" = "$IPV" ] || family=6
+  [ "$bin_name" = clash ] && [ -s "$rillproxy_run/hotspot.yaml" ] || return 0
+  if ! busybox grep -qs '^iff:[[:space:]]*rpudp0$' /proc/"$PID"/fdinfo/*; then
+    log Warning "Mihomo UDP TUN unavailable, retaining TPROXY (IPv$family)"
+    return 0
+  fi
+  if [ -n "$(ip -"$family" route show table 2025 2>/dev/null)" ]; then
+    log Warning "Routing table 2025 busy, retaining TPROXY (IPv$family)"
+    return 0
+  fi
+  ip -"$family" route add default dev "$udp_device" table 2025 || return 1
+  echo "$PID" > "$rillproxy_run/udp-tun-$family" || return 1
+  # Never fall through to the mobile network if the TUN disappears.
+  ip -"$family" rule add pref 103 fwmark "$udp_mark" unreachable || return 1
+  ip -"$family" rule add pref 101 fwmark "$udp_mark" table 2025 || return 1
+  ip -"$family" rule add pref 102 iif "$udp_device" lookup local_network || return 1
+  ${iptables} -I FORWARD -p udp -m mark --mark "$udp_mark" -o "$udp_device" -j ACCEPT || return 1
+  ${iptables} -I FORWARD -p udp -i "$udp_device" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT || return 1
+  ${iptables} -t mangle -N RILLPROXY_UDP || return 1
+  ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -j RILLPROXY_UDP || return 1
+  ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -m mark --mark "$udp_mark" -j ACCEPT || return 1
+}
+
+stop_client_udp() {
+  local family=4
+  [ "$iptables" = "$IPV" ] || family=6
+  [ -f "$rillproxy_run/udp-tun-$family" ] || return 0
+  ${iptables} -t mangle -D RILLPROXY_EXTERNAL -p udp -j RILLPROXY_UDP
+  ${iptables} -t mangle -F RILLPROXY_UDP
+  ${iptables} -t mangle -X RILLPROXY_UDP
+  ${iptables} -D FORWARD -p udp -i "$udp_device" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  ${iptables} -D FORWARD -p udp -m mark --mark "$udp_mark" -o "$udp_device" -j ACCEPT
+  ip -"$family" rule del pref 102 iif "$udp_device" lookup local_network
+  ip -"$family" rule del pref 101 fwmark "$udp_mark" table 2025
+  ip -"$family" rule del pref 103 fwmark "$udp_mark" unreachable
+  ip -"$family" route del default dev "$udp_device" table 2025
+  rm -f "$rillproxy_run/udp-tun-$family"
+}
+
 start_tproxy() {
   # Only locally generated IPv4 TCP uses NAT in Mihomo enhance mode.
   local on_ip=""
@@ -398,6 +444,9 @@ start_tproxy() {
 
   [ "$1" = local-udp-only ] || ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p tcp -i lo -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
   ${iptables} -t mangle -A RILLPROXY_EXTERNAL -p udp -i lo -j TPROXY $on_ip --on-port "${tproxy_port}" --tproxy-mark "${fwmark}" || return 1
+
+  # Keep DNS, intranet and local OUTPUT on their existing paths.
+  start_client_udp || return 1
 
   # Allow ap interface, Notice: Old android device may only have one wlan interface. Some new android device have multiple wlan interface like wlan0(for internet), wlan1(for AP), loop through the access point list
   if [ "${ap_list}" != "" ]; then
@@ -680,6 +729,7 @@ cleanup_iptables() {
   rm -f "$rillproxy_run/addresses.cache"
   for iptables in "$IPV" "$IP6V"; do
     iptables="${iptables}" && {
+      stop_client_udp
       stop_client_dns
       stop_redirect
       stop_tproxy

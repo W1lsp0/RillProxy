@@ -25,7 +25,11 @@ export TRACE="$root/trace" BB="$bb"
 cat > mocks/stub <<'EOF'
 #!/bin/sh
 case "${0##*/}" in
-  busybox) if [ "$1" = ifconfig ]; then echo "meta tun0"; else exec "$BB" "$@"; fi ;;
+  busybox)
+    if [ "$1" = ifconfig ]; then echo "meta tun0"
+    elif [ "$1" = grep ] && [ "${2:-}" = -qs ] && [ "${3#*rpudp0}" != "${3:-}" ]; then
+      test "${NO_UDP_TUN:-}" != true; exit $?
+    else exec "$BB" "$@"; fi ;;
   getprop) echo 31 ;;
   tc)
     echo "tc $*" >> "$TRACE"
@@ -49,6 +53,7 @@ case "${0##*/}" in
       done
     fi ;;
   ip) case "$*" in
+    *" route add "*|*" route del "*|*" rule add "*|*" rule del "*) echo "ip $*" >> "$TRACE" ;;
     "-4 route show table local_network") echo '192.168.42.0/24 dev wlan2 proto static' ;;
     "-6 route show table local_network") echo 'fe80::/64 dev wlan2 proto static' ;;
     "-4 addr show") echo " inet 192.0.2.1/24" ;; "-6 addr show") echo " inet6 2001:db8::2/64" ;; esac ;;
@@ -211,6 +216,11 @@ for mode in enhance tproxy; do
   done
   test "$(grep -c ' -I PREROUTING .* --dport 53 -j RILLPROXY_DNS' "$TRACE")" -eq 4
   test "$(grep -c ' -A RILLPROXY_DNS ' "$TRACE")" -eq 4
+  for family in 4 6; do
+    grep -Fq "ip -$family route add default dev rpudp0 table 2025" "$TRACE"
+    grep -Fq "ip -$family rule add pref 103 fwmark 0x52000000/0xff000000 unreachable" "$TRACE"
+  done
+  test "$(grep -c ' -A RILLPROXY_UDP -i wlan2 -p udp -j MARK ' "$TRACE")" -eq 2
   test -s mock-filter
   "$ctl" addresses
   test "$(grep -c '^tc filter add ' "$TRACE")" -eq 1
@@ -228,10 +238,17 @@ for mode in enhance tproxy; do
   test -s mock-filter
   rillproxy/scripts/rillproxy.iptables disable
   test ! -f mock-filter
+  test ! -e rillproxy/run/udp-tun-4
+  test ! -e rillproxy/run/udp-tun-6
+  grep -q ' -X RILLPROXY_UDP' "$TRACE"
   grep -q ' -X RILLPROXY_DNS' "$TRACE"
   rm rillproxy/run/rillproxy.pid
 done
 echo "$child" > rillproxy/run/rillproxy.pid
+: > "$TRACE"
+NO_UDP_TUN=true "$ctl" start
+if grep -q ' -N RILLPROXY_UDP' "$TRACE"; then exit 1; fi
+grep -Fq 'RILLPROXY_EXTERNAL -p udp -i wlan+ -j TPROXY' "$TRACE"
 if NO_DNS=true "$ctl" start; then exit 1; fi
 rm rillproxy/run/rillproxy.pid rillproxy/run/hotspot.yaml
 "$ctl" configure clash tproxy true false

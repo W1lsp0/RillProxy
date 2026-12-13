@@ -27,6 +27,9 @@ case "${3:-}" in
   enhance|tproxy)
     export DNS6="${4:-false}"
     "$base/bin/yq" -i '
+      .tun = {"enable": true, "device": "rpudp0", "stack": "gvisor", "mtu": 1500,
+        "auto-route": false, "auto-detect-interface": false, "dns-hijack": [],
+        "inet6-address": (["fdfe:dcba:9876::1/126"] | filter(strenv(DNS6) == "true"))} |
       .proxies += [{"name": "rillproxy-resolver", "type": "dns", "udp": true}] |
       .listeners += [{"name": "rillproxy-dns4", "type": "tproxy", "listen": "127.0.0.1", "port": 1054, "udp": true, "proxy": "rillproxy-resolver"}] |
       .listeners += ([{"name": "rillproxy-dns6", "type": "tproxy", "listen": "::1", "port": 1054, "udp": true, "proxy": "rillproxy-resolver"}] | filter(strenv(DNS6) == "true"))

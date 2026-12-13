@@ -94,6 +94,10 @@ impl Controller {
                 continue;
             }
             let family = if ipv6 { "-6" } else { "-4" };
+            let udp_tun = dns
+                && fs::read_to_string(self.path(&format!("run/udp-tun{family}")))
+                    .is_ok_and(|s| s.trim() == pid.to_string());
+            signature.push_str(&format!("udp{family} {udp_tun}\n"));
             let data = Command::new("ip").args([family, "addr", "show"]).output()?;
             if !data.status.success() {
                 return Err("Cannot read interface addresses".into());
@@ -120,6 +124,7 @@ impl Controller {
                 }
                 changes.push((
                     ipv6,
+                    udp_tun,
                     table,
                     ips.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
                 ));
@@ -144,7 +149,7 @@ impl Controller {
         if cache.exists() {
             fs::remove_file(&cache)?
         }
-        for (ipv6, table, ips) in changes {
+        for (ipv6, udp_tun, table, ips) in changes {
             let (program, chain) = if ipv6 {
                 ("ip6tables", "LOCAL_IP_V6")
             } else {
@@ -162,6 +167,23 @@ impl Controller {
             };
             if dns && table == "mangle" {
                 let addr = if ipv6 { "::1" } else { "127.0.0.1" };
+                if udp_tun {
+                    rule(&["-F", "RILLPROXY_UDP"])?;
+                    for interface in &clients {
+                        rule(&[
+                            "-A",
+                            "RILLPROXY_UDP",
+                            "-i",
+                            interface,
+                            "-p",
+                            "udp",
+                            "-j",
+                            "MARK",
+                            "--set-xmark",
+                            "0x52000000/0xff000000",
+                        ])?;
+                    }
+                }
                 rule(&["-F", "RILLPROXY_DNS"])?;
                 for interface in &clients {
                     for proto in ["udp", "tcp"] {

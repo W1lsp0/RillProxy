@@ -367,7 +367,7 @@ prepare_clash() {
     fi
 
     sed -i "/tun:/,/enable:/ { /enable: false/ s/enable: false/enable: true/ }" "${clash_config}"
-  else
+  elif ! { [ "$clash_config" = "$rillproxy_run/hotspot.yaml" ] && [[ "$network_mode" == @(enhance|tproxy) ]]; }; then
     sed -i "/tun:/,/enable:/ { /enable: true/ s/enable: true/enable: false/ }" "${clash_config}"
   fi
 

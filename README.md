@@ -1,6 +1,6 @@
 # RillProxy
 
-RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.4**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.5**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
 ## 热点分流
 
@@ -9,6 +9,7 @@ RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备�
 - 私有配置放在手机的 `/data/adb/rillproxy/clash/`。准备好含有 `PROXY` 策略组的 YAML，安装 Mike Farah yq v4 到模块的 `bin/yq`，并在 `/data/adb/rillproxy/hotspot.list` 中每行写一个需要使用共享策略的文件名，包含扩展名。重启服务后生效。列表外的配置保留各自的规则。
 - [共享策略](rillproxy/policies/hotspot.yaml) 包含 DNS、嗅探、分流顺序和规则源。运行时合并进私有副本，保留节点和策略组，控制端口请使用本机地址。规则按顺序匹配，国内和内网直连，Google 和境外走代理，Apple 和微软的指定 CDN 直连。
 - 在共享策略的 enhance 和 tproxy 模式下，接入设备使用网关或手动指定 DNS 时，UDP 和 TCP 53 查询均交给 Mihomo。开启 IPv6 后同时接管 IPv6 传输。共享策略沿用 `dns.ipv6: false`，不返回 AAAA 地址。DoH、DoT、DoQ、VPN 内部解析和应用缓存不在接管范围内。
+- 共享策略在 enhance 和 tproxy 模式下使用 Mihomo 的 gVisor TUN 处理热点外网 UDP，避免与热点机上的应用争用回包端口。保留 TCP、普通 DNS、内网和本机原有路径。此功能使用 `rpudp0`、路由表 2025 和标记 `0x52000000/0xff000000`，需要支持 gVisor 的核心。表已占用或核心未持有该接口时，UDP 沿用 TPROXY。检查 `ip -s link show rpudp0` 可查看收发统计。
 - 控制器从 Android 的 `local_network` 路由表识别共享接口，再按 `ap.list.cfg` 的 allow 列表筛选。热点变化后自动更新。请保留本机回环端口 1054 和名称 `rillproxy-resolver` 供运行时使用。检查 `iptables -t mangle -nvL RILLPROXY_DNS` 和 `ip6tables -t mangle -nvL RILLPROXY_DNS` 的计数可确认命中情况。
 - 共享策略使用 `dns.enhanced-mode: normal`。保留上游 DNS 策略，关闭共享 IP 到缓存域名的反向映射。没有可识别域名的透明连接按 IP 规则和默认策略处理。
 - 在开启 IPv6 的共享策略下，控制器检查 Android 热点上行加速。如果接口的 IPv6 流量由优先级 2 的 `tether_upstream6` 处理，且没有其他 IPv6 或通用过滤器，就在该接口添加优先级 1 的 `matchall`，让握手和后续数据都经过内核转发规则。支持 `tc monitor` 的设备还会监听 IPv6 过滤器变化。系统单独重建转发规则时，控制器会重新检查。检测到其他 IPv6 或通用过滤器时会撤回自己的规则。此操作可能增加热点机耗电。停止服务或撤销共享时只清理本模块创建的过滤器。可在 `run/tether-v6/` 查看已处理的接口，命令失败时检查 `run/tether-error.log`。
