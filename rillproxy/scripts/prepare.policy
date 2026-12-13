@@ -21,4 +21,16 @@ export POLICY="$base/policies/hotspot.yaml"
 ' "$source_file" >"$tmp"
 "$base/bin/yq" -e '(.proxy-groups[] | select(.name == "PROXY")) and
    (.rules[-1] == "MATCH,PROXY") and ((.rule-providers | length) > 0)' "$tmp" >/dev/null
+# Dedicated transparent inbounds keep the resolver on loopback, independent
+# of the selected proxy mode and of any rules matching private destinations.
+case "${3:-}" in
+  enhance|tproxy)
+    export DNS6="${4:-false}"
+    "$base/bin/yq" -i '
+      .proxies += [{"name": "rillproxy-resolver", "type": "dns", "udp": true}] |
+      .listeners += [{"name": "rillproxy-dns4", "type": "tproxy", "listen": "127.0.0.1", "port": 1054, "udp": true, "proxy": "rillproxy-resolver"}] |
+      .listeners += ([{"name": "rillproxy-dns6", "type": "tproxy", "listen": "::1", "port": 1054, "udp": true, "proxy": "rillproxy-resolver"}] | filter(strenv(DNS6) == "true"))
+    ' "$tmp"
+    ;;
+esac
 mv -f "$tmp" "$dest"

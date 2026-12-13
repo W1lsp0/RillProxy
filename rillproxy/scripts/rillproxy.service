@@ -477,7 +477,7 @@ rillproxy_run_bin() {
     clash)
       if uses_hotspot_policy; then
         policy_config="$rillproxy_run/hotspot.yaml"
-        if ! "$scripts_dir/prepare.policy" "$clash_config" "$policy_config"; then
+        if ! "$scripts_dir/prepare.policy" "$clash_config" "$policy_config" "$network_mode" "$ipv6"; then
           log Error "Cannot prepare hotspot policy. Check bin/yq and the PROXY group."
           exit 1
         fi

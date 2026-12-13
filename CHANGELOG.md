@@ -1,3 +1,8 @@
+# RillProxy v0.4.2
+
+- 共享策略在 enhance 和 tproxy 模式下接管热点设备发往网关和自定义 DNS 的 TCP、UDP 53 查询，支持 IPv4 与 IPv6。
+- 跟踪 Android 共享接口变化。启用规则前确认 Mihomo 已在本机监听，停止时移除监听相关规则。
+
 # RillProxy v0.4.1
 
 - 热点共享策略保留 HTTP、TLS、QUIC 域名嗅探，关闭全局及 HTTP 目标地址改写。

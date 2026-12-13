@@ -24,7 +24,18 @@ cat > mocks/stub <<'EOF'
 case "${0##*/}" in
   busybox) if [ "$1" = ifconfig ]; then echo "meta tun0"; else exec "$BB" "$@"; fi ;;
   getprop) echo 31 ;;
-  ip) case "$*" in "-4 addr show") echo " inet 192.0.2.1/24" ;; "-6 addr show") echo " inet6 2001:db8::2/64" ;; esac ;;
+  ss)
+    if [ "${NO_DNS:-}" != true ]; then
+      for proto in udp tcp; do
+        for addr in 127.0.0.1 '[::1]'; do
+          echo "$proto LISTEN $addr:1054 pid=$DNS_PID,fd=5"
+        done
+      done
+    fi ;;
+  ip) case "$*" in
+    "-4 route show table local_network") echo '192.168.42.0/24 dev wlan2 proto static' ;;
+    "-6 route show table local_network") echo 'fe80::/64 dev wlan2 proto static' ;;
+    "-4 addr show") echo " inet 192.0.2.1/24" ;; "-6 addr show") echo " inet6 2001:db8::2/64" ;; esac ;;
   iptables|ip6tables|sysctl)
     echo "${0##*/} $*" >> "$TRACE"
     if [ "${FAIL_RULE:-}" = true ]; then
@@ -34,7 +45,7 @@ esac
 exit 0
 EOF
 chmod +x mocks/stub
-for cmd in busybox getprop ip iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
+for cmd in busybox getprop ip ss iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
 export PATH="$root/mocks:$PATH"
 "$ctl" profile | grep -q 'core=clash'
 # Upgrade values must survive literal shell metacharacters without copying scripts.
@@ -152,6 +163,28 @@ for list in whitelist blacklist; do
   rillproxy/scripts/rillproxy.iptables disable
   rm rillproxy/run/rillproxy.pid
 done
+# Shared profiles redirect both address families and protocols before
+# local gateway exemptions. Only active downstream interfaces qualify.
+export DNS_PID=$child
+echo 'dns: {}' > rillproxy/run/hotspot.yaml
+for mode in enhance tproxy; do
+  "$ctl" configure clash "$mode" true false
+  echo "$child" > rillproxy/run/rillproxy.pid
+  : > "$TRACE"
+  "$ctl" start
+  for proto in udp tcp; do
+    grep -Fq "RILLPROXY_DNS -i wlan2 -p $proto --dport 53 -j TPROXY --on-ip 127.0.0.1 --on-port 1054" "$TRACE"
+    grep -Fq "RILLPROXY_DNS -i wlan2 -p $proto --dport 53 -j TPROXY --on-ip ::1 --on-port 1054" "$TRACE"
+  done
+  test "$(grep -c ' -I PREROUTING .* --dport 53 -j RILLPROXY_DNS' "$TRACE")" -eq 4
+  test "$(grep -c ' -A RILLPROXY_DNS ' "$TRACE")" -eq 4
+  rillproxy/scripts/rillproxy.iptables disable
+  grep -q ' -X RILLPROXY_DNS' "$TRACE"
+  rm rillproxy/run/rillproxy.pid
+done
+echo "$child" > rillproxy/run/rillproxy.pid
+if NO_DNS=true "$ctl" start; then exit 1; fi
+rm rillproxy/run/rillproxy.pid rillproxy/run/hotspot.yaml
 "$ctl" configure clash tproxy true false
 echo "$child" > rillproxy/run/rillproxy.pid
 if FAIL_RULE=true "$ctl" start; then exit 1; fi

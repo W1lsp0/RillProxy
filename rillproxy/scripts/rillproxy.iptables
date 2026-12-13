@@ -609,10 +609,54 @@ stop_tproxy() {
   fi
 }
 
+# Only shared profiles install the dedicated Mihomo DNS inbounds. Check both
+# sockets before routing any client traffic, since -t does not bind ports.
+start_client_dns() {
+  local addr=127.0.0.1 sockets proto
+  [ "$iptables" = "$IPV" ] || addr='[::1]'
+  sockets=$(ss -lntup | grep -F "$addr:1054 " | grep -F "pid=$PID,") || return 1
+  ${iptables} -t mangle -N RILLPROXY_DNS || return 1
+  for proto in tcp udp; do
+    echo "$sockets" | grep -q "^$proto " || return 1
+    # Precede DIVERT and local subnet exemptions, including dnsmasq on :53.
+    ${iptables} -t mangle -I PREROUTING -p "$proto" --dport 53 -j RILLPROXY_DNS || return 1
+  done
+}
+
+stop_client_dns() {
+  local proto
+  for proto in tcp udp; do
+    ${iptables} -t mangle -D PREROUTING -p "$proto" --dport 53 -j RILLPROXY_DNS
+  done
+  ${iptables} -t mangle -F RILLPROXY_DNS
+  ${iptables} -t mangle -X RILLPROXY_DNS
+}
+
+# Android may add/remove downstream routes without writing rt_tables.
+watch_downstreams() {
+  /system/bin/sh -c 'echo $$ > "$1"; exec ip monitor route' sh "$rillproxy_run/dns-monitor.pid" |
+  while read -r event; do
+    case "$event " in
+      *" table local_network "*|*" table 97 "*)
+        "$scripts_dir/rillproxy.control" addresses ;;
+    esac
+  done
+}
+
 cleanup_iptables() {
+  local monitor
+  if [ -f "$rillproxy_run/dns-monitor.pid" ]; then
+    monitor=$(cat "$rillproxy_run/dns-monitor.pid")
+    if [ -r "/proc/$monitor/cmdline" ] &&
+       [ "$(tr '\000' ' ' < "/proc/$monitor/cmdline")" = "ip monitor route " ]; then
+      kill "$monitor" 2>/dev/null
+    fi
+    rm -f "$rillproxy_run/dns-monitor.pid"
+  fi
   rm -f "$rillproxy_run/addresses.cache"
   for iptables in "$IPV" "$IP6V"; do
     iptables="${iptables}" && {
+      stop_client_dns
       stop_redirect
       stop_tproxy
       forward -D
@@ -644,12 +688,23 @@ apply_family() {
 apply_rules() {
   iptables="$IPV"
   apply_family || return 1
+  local client_dns=false
+  if [ "$bin_name" = clash ] && [ -s "$rillproxy_run/hotspot.yaml" ] && [[ "$network_mode" == @(enhance|tproxy) ]]; then
+    client_dns=true
+    start_client_dns || { log Error "Cannot attach IPv4 client DNS on 1054"; return 1; }
+  fi
   if [ "$ipv6" = true ]; then
     ipv6_enable
     iptables="$IP6V"
     apply_family || return 1
+    if [ "$client_dns" = true ]; then
+      start_client_dns || { log Error "Cannot attach IPv6 client DNS on 1054"; return 1; }
+    fi
   else
     disable_ipv6
+  fi
+  if [ "$client_dns" = true ]; then
+    watch_downstreams </dev/null >"$rillproxy_run/dns-monitor.log" 2>&1 &
   fi
   "$scripts_dir/rillproxy.control" pid >/dev/null
 }
