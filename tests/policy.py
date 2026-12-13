@@ -12,7 +12,14 @@ providers = policy['rule-providers']
 assert len(providers) == 8
 assert policy['rules'][-1] == 'MATCH,PROXY'
 assert policy['dns']['listen'].startswith('127.0.0.1:')
-assert policy['sniffer']['enable']
+sniffer = policy['sniffer']
+assert all(sniffer[key] is True for key in ('enable', 'parse-pure-ip', 'force-dns-mapping'))
+assert sniffer['override-destination'] is False
+assert not sniffer.get('skip-domain')
+assert {'TLS', 'HTTP', 'QUIC'} <= sniffer['sniff'].keys()
+assert sniffer['sniff']['HTTP']['override-destination'] is False
+for protocol, options in sniffer['sniff'].items():
+    assert options.get('override-destination', sniffer['override-destination']) is False, protocol
 for key, spec in providers.items():
     assert spec['type'] == 'http' and spec['interval'] == 86400
     assert spec['url'].startswith(('https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/', 'https://ruleset.skk.moe/Clash/'))

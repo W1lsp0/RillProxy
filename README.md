@@ -1,6 +1,6 @@
 # RillProxy
 
-RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.0**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.1**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
 ## 热点分流
 
@@ -8,6 +8,7 @@ RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备�
 
 - 私有配置放在手机的 `/data/adb/rillproxy/clash/`。准备好含有 `PROXY` 策略组的 YAML，安装 Mike Farah yq v4 到模块的 `bin/yq`，并在 `/data/adb/rillproxy/hotspot.list` 中每行写一个需要使用共享策略的文件名，包含扩展名。重启服务后生效。列表外的配置保留各自的规则。
 - [共享策略](rillproxy/policies/hotspot.yaml) 包含 DNS、嗅探、分流顺序和规则源。运行时合并进私有副本，保留节点和策略组，控制端口请使用本机地址。规则按顺序匹配，国内和内网直连，Google 和境外走代理，Apple 和微软的指定 CDN 直连。
+- HTTP、TLS 和 QUIC 嗅探结果用于分流。嗅探器保留客户端指定的目标 IP，HTTP 也遵循此策略。原本以域名发起的连接仍然需要 DNS 解析。
 - Mihomo 每 24 小时检查 8 个规则集。启用定时任务时，共享策略每小时第 17 分钟额外检查一次，仅重试缺失、为空或超过 36 小时的缓存。更新单个规则集无需重启热点或核心。首次使用需要能访问规则源。规则源、分流顺序和域名例外随模块升级。
 - 面板的「规则」页可以手动刷新。命令行支持 `rillproxyctl rules status`、`rillproxyctl rules update` 和 `rillproxyctl rules repair`。上次定时检查结果位于 `run/rules.log`。Geo 数据更新和订阅是独立任务，共享策略跳过订阅覆盖。
 - 升级保留本机文件、规则缓存、热点列表、端口及计划任务。安装包用 `package-files.txt` 指定模块数据文件。请保留仓库的配置模板，将私有数据放在手机或仓库外。

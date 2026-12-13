@@ -197,7 +197,7 @@ sniffer:
     HTTP: # 需要嗅探的端口
       ports: [80, 8080-8880]
       # 可覆盖 sniffer.override-destination
-      override-destination: true
+      override-destination: false
   force-domain:
     - +.v2ex.com
   # skip-src-address: # 对于来源ip跳过嗅探
