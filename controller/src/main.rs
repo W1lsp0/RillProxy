@@ -6,6 +6,7 @@ mod panel;
 mod preferences;
 #[cfg(test)]
 mod tests;
+mod tether;
 
 use std::{
     env,
@@ -170,6 +171,7 @@ impl Controller {
                 println!("{}", self.pid()?.ok_or("RillProxy is stopped")?);
                 return Ok(());
             }
+            "restore-tether" => return self.sync_tether(&Default::default()),
             "terminate" => return self.terminate(),
             "uids" => return self.write_uids(Path::new("/data/system/packages.list")),
             "apps" => return self.apps(),

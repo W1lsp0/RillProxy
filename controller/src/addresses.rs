@@ -132,6 +132,11 @@ impl Controller {
         } else {
             BTreeSet::new()
         };
+        // Android can attach offload after routes appear, or recreate a
+        // downstream with the same addresses. Check even on a cache hit.
+        if v6 == "true" && dns {
+            self.sync_tether(&clients)?;
+        }
         let cache = self.path("run/addresses.cache");
         if fs::read_to_string(&cache).ok().as_ref() == Some(&signature) {
             return Ok(());

@@ -1,6 +1,9 @@
 #!/system/bin/sh
 
 rillproxy_data_dir="/data/adb/rillproxy"
+if [ -x "$rillproxy_data_dir/scripts/rillproxy.control" ]; then
+  "$rillproxy_data_dir/scripts/rillproxy.control" stop
+fi
 rm_data() {
   if [ ! -d "${rillproxy_data_dir}" ]; then
     exit 1

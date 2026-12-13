@@ -638,6 +638,9 @@ watch_downstreams() {
   while read -r event; do
     case "$event " in
       *" table local_network "*|*" table 97 "*)
+        "$scripts_dir/rillproxy.control" addresses
+        # Recheck after Android finishes setting up the downstream tc hooks.
+        sleep 2
         "$scripts_dir/rillproxy.control" addresses ;;
     esac
   done
@@ -653,6 +656,7 @@ cleanup_iptables() {
     fi
     rm -f "$rillproxy_run/dns-monitor.pid"
   fi
+  "$scripts_dir/rillproxy.control" restore-tether
   rm -f "$rillproxy_run/addresses.cache"
   for iptables in "$IPV" "$IP6V"; do
     iptables="${iptables}" && {

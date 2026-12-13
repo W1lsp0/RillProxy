@@ -12,6 +12,7 @@ providers = policy['rule-providers']
 assert len(providers) == 8
 assert policy['rules'][-1] == 'MATCH,PROXY'
 assert policy['dns']['listen'].startswith('127.0.0.1:')
+assert policy['dns']['enhanced-mode'] == 'normal'
 sniffer = policy['sniffer']
 assert all(sniffer[key] is True for key in ('enable', 'parse-pure-ip', 'force-dns-mapping'))
 assert sniffer['override-destination'] is False

@@ -14,6 +14,9 @@ for script in rillproxy/scripts/* rillproxy/settings.ini; do
   "$shell" -n "$script"
 done
 sed -i "s|/system/bin/sh|$shell|g;s|/data/adb/rillproxy|$root/rillproxy|g;s|/data/system/packages.list|$root/packages.list|g" src/*.rs
+sed -i "s|/sys/class/net|$root/net|g" src/tether.rs
+mkdir -p net/wlan2
+echo 30 > net/wlan2/ifindex
 ctl="$root/rillproxy/scripts/rillproxy.control"
 cargo build --locked --quiet
 cp target/debug/rillproxy-control "$ctl"
@@ -24,6 +27,18 @@ cat > mocks/stub <<'EOF'
 case "${0##*/}" in
   busybox) if [ "$1" = ifconfig ]; then echo "meta tun0"; else exec "$BB" "$@"; fi ;;
   getprop) echo 31 ;;
+  tc)
+    echo "tc $*" >> "$TRACE"
+    case "$*" in
+      "filter show dev wlan2 ingress")
+        if [ -f mock-filter ]; then cat mock-filter; fi
+        echo "filter protocol ipv6 pref 2 bpf chain 0 handle 0x1 prog_offload_schedcls_tether_upstream6_ether:[*fsobj] direct-action not_in_hw" ;;
+      "filter add dev wlan2 ingress protocol ipv6 pref 1 handle 0x5250 matchall classid 1:5250")
+        test ! -f mock-filter || exit 1
+        echo 'filter protocol ipv6 pref 1 matchall chain 0 handle 0x5250 flowid 1:5250' > mock-filter ;;
+      "filter del dev wlan2 ingress protocol ipv6 pref 1 handle 0x5250 matchall") rm mock-filter ;;
+      *) exit 1 ;;
+    esac ;;
   ss)
     if [ "${NO_DNS:-}" != true ]; then
       for proto in udp tcp; do
@@ -45,7 +60,7 @@ esac
 exit 0
 EOF
 chmod +x mocks/stub
-for cmd in busybox getprop ip ss iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
+for cmd in busybox getprop ip tc ss iptables ip6tables sysctl; do ln -s stub "mocks/$cmd"; done
 export PATH="$root/mocks:$PATH"
 "$ctl" profile | grep -q 'core=clash'
 # Upgrade values must survive literal shell metacharacters without copying scripts.
@@ -178,7 +193,15 @@ for mode in enhance tproxy; do
   done
   test "$(grep -c ' -I PREROUTING .* --dport 53 -j RILLPROXY_DNS' "$TRACE")" -eq 4
   test "$(grep -c ' -A RILLPROXY_DNS ' "$TRACE")" -eq 4
+  test -s mock-filter
+  "$ctl" addresses
+  test "$(grep -c '^tc filter add ' "$TRACE")" -eq 1
+  # Android can recreate the interface with the same IP addresses.
+  rm mock-filter
+  "$ctl" addresses
+  test "$(grep -c '^tc filter add ' "$TRACE")" -eq 2
   rillproxy/scripts/rillproxy.iptables disable
+  test ! -f mock-filter
   grep -q ' -X RILLPROXY_DNS' "$TRACE"
   rm rillproxy/run/rillproxy.pid
 done
