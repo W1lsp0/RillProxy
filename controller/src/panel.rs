@@ -167,7 +167,11 @@ impl Controller {
                 .iter()
                 .filter_map(|ext| {
                     let file = self.path("clash/ruleset").join(format!("{encoded}.{ext}"));
-                    fs::metadata(file).ok()?.modified().ok()?.elapsed().ok()
+                    let meta = fs::metadata(file).ok()?;
+                    if !meta.is_file() || meta.len() == 0 {
+                        return None;
+                    }
+                    meta.modified().ok()?.elapsed().ok()
                 })
                 .min();
             let stale = needs_refresh(count, age);

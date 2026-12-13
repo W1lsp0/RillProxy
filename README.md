@@ -1,6 +1,6 @@
 # RillProxy
 
-RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.3**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
+RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备提供透明代理。当前版本为 **v0.4.4**，已在 Android 15 ARM64 的 KernelSU 环境下验证 Mihomo、策略组读取、节点测速与代理联网。测试采用手动部署，尚未验证管理器刷入和重启自启。
 
 ## 热点分流
 
@@ -11,7 +11,7 @@ RillProxy 用 Android Root 手机为连接 Wi-Fi 热点和 USB 共享的设备�
 - 在共享策略的 enhance 和 tproxy 模式下，接入设备使用网关或手动指定 DNS 时，UDP 和 TCP 53 查询均交给 Mihomo。开启 IPv6 后同时接管 IPv6 传输。共享策略沿用 `dns.ipv6: false`，不返回 AAAA 地址。DoH、DoT、DoQ、VPN 内部解析和应用缓存不在接管范围内。
 - 控制器从 Android 的 `local_network` 路由表识别共享接口，再按 `ap.list.cfg` 的 allow 列表筛选。热点变化后自动更新。请保留本机回环端口 1054 和名称 `rillproxy-resolver` 供运行时使用。检查 `iptables -t mangle -nvL RILLPROXY_DNS` 和 `ip6tables -t mangle -nvL RILLPROXY_DNS` 的计数可确认命中情况。
 - 共享策略使用 `dns.enhanced-mode: normal`。保留上游 DNS 策略，关闭共享 IP 到缓存域名的反向映射。没有可识别域名的透明连接按 IP 规则和默认策略处理。
-- 在开启 IPv6 的共享策略下，控制器检查 Android 热点上行加速。如果接口的 IPv6 流量由优先级 2 的 `tether_upstream6` 处理，且没有其他 IPv6 或通用过滤器，就在该接口添加优先级 1 的 `matchall`，让握手和后续数据都经过内核转发规则。此操作可能增加热点机耗电。停止服务或撤销共享时只清理本模块创建的过滤器。可在 `run/tether-v6/` 查看已处理的接口，命令失败时检查 `run/tether-error.log`。
+- 在开启 IPv6 的共享策略下，控制器检查 Android 热点上行加速。如果接口的 IPv6 流量由优先级 2 的 `tether_upstream6` 处理，且没有其他 IPv6 或通用过滤器，就在该接口添加优先级 1 的 `matchall`，让握手和后续数据都经过内核转发规则。支持 `tc monitor` 的设备还会监听 IPv6 过滤器变化。系统单独重建转发规则时，控制器会重新检查。检测到其他 IPv6 或通用过滤器时会撤回自己的规则。此操作可能增加热点机耗电。停止服务或撤销共享时只清理本模块创建的过滤器。可在 `run/tether-v6/` 查看已处理的接口，命令失败时检查 `run/tether-error.log`。
 - HTTP、TLS 和 QUIC 嗅探结果用于分流。嗅探器保留客户端指定的目标 IP，HTTP 也遵循此策略。原本以域名发起的连接仍然需要 DNS 解析。
 - Mihomo 每 24 小时检查 8 个规则集。启用定时任务时，共享策略每小时第 17 分钟额外检查一次，仅重试缺失、为空或超过 36 小时的缓存。更新单个规则集无需重启热点或核心。首次使用需要能访问规则源。规则源、分流顺序和域名例外随模块升级。
 - 面板的「规则」页可以手动刷新。命令行支持 `rillproxyctl rules status`、`rillproxyctl rules update` 和 `rillproxyctl rules repair`。上次定时检查结果位于 `run/rules.log`。Geo 数据更新和订阅是独立任务，共享策略跳过订阅覆盖。

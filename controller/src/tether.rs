@@ -18,13 +18,18 @@ fn ours(line: &str) -> bool {
 }
 
 // Never shadow an unrelated IPv6 classifier, including other BPF programs.
-fn android_offload(filters: &str) -> bool {
+fn android_offload(filters: &str, installed: bool) -> bool {
     let mut found = false;
     for line in filters
         .lines()
         .filter(|l| l.starts_with("filter protocol "))
     {
         if line.starts_with("filter protocol ip ") || line.starts_with("filter protocol arp ") {
+            continue;
+        }
+        if installed
+            && (ours(line) || line.trim_end() == "filter protocol ipv6 pref 1 matchall chain 0")
+        {
             continue;
         }
         if !line.starts_with("filter protocol ipv6 pref 2 bpf ") {
@@ -95,14 +100,14 @@ fn sync_one(dev: &str, state: &Path, active: bool) -> Result<()> {
     let filters = tc(dev, "show", &[])?;
     if state.exists() {
         if fs::read_to_string(state)? == index && filters.lines().any(ours) {
-            if active {
+            if active && android_offload(&filters, true) {
                 return Ok(());
             }
             tc(dev, "del", RULE)?;
         }
         fs::remove_file(state)?;
     }
-    if active && android_offload(&filters) {
+    if active && android_offload(&filters, false) {
         // Record ownership only after exclusive add. Never replace a filter.
         tc(dev, "add", &[RULE, &["classid", "1:5250"]].concat())?;
         if let Err(e) = fs::write(state, index) {
@@ -116,16 +121,21 @@ fn sync_one(dev: &str, state: &Path, active: bool) -> Result<()> {
 #[test]
 fn only_android_upstream_on_free_priority() {
     let system = "filter protocol ipv6 pref 2 bpf chain 0\nfilter protocol ipv6 pref 2 bpf chain 0 handle 0x1 prog_offload_schedcls_tether_upstream6_ether:[*fsobj] direct-action not_in_hw\nfilter protocol ip pref 3 bpf chain 0";
-    assert!(android_offload(system));
-    assert!(!android_offload(""));
+    assert!(android_offload(system, false));
+    assert!(!android_offload("", false));
     assert!(!android_offload(
-        &system.replace("upstream6", "downstream6")
+        &system.replace("upstream6", "downstream6"),
+        false
     ));
-    assert!(!android_offload(&format!(
-        "{system}\nfilter protocol all pref 4 bpf chain 0"
-    )));
     let rule = "filter protocol ipv6 pref 1 matchall chain 0 handle 0x5250 flowid 1:5250 ";
     assert!(ours(rule));
     assert!(!ours(&rule.replace("1:5250", "1:5251")));
-    assert!(!android_offload(&format!("{rule}\n{system}")));
+    let live = format!("filter protocol ipv6 pref 1 matchall chain 0 \n{rule}\n{system}");
+    assert!(!android_offload(&live, false));
+    assert!(android_offload(&live, true));
+    assert!(!android_offload(rule, true));
+    assert!(!android_offload(
+        &format!("{live}\nfilter protocol all pref 4 bpf chain 0"),
+        true
+    ));
 }

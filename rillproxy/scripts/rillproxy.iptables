@@ -646,16 +646,36 @@ watch_downstreams() {
   done
 }
 
+# A driver can rebuild clsact without changing any interface addresses.
+# Watch ingress filter changes as well as the local_network route table.
+watch_tether_filters() {
+  /system/bin/sh -c 'echo $$ > "$1"; exec tc monitor' sh "$rillproxy_run/tc-monitor.pid" |
+  while read -r event; do
+    case "$event " in
+      *"filter dev "*" ingress protocol ipv6 "*|*"filter dev "*" ingress protocol all "*)
+        "$scripts_dir/rillproxy.control" addresses ;;
+    esac
+  done
+}
+
+stop_monitor() {
+  local file="$1" monitor
+  [ -f "$file" ] || return 0
+  monitor=$(cat "$file")
+  case "$monitor" in
+    ""|*[!0-9]*) ;;
+    *)
+      if [ -r "/proc/$monitor/cmdline" ] &&
+         [ "$(tr '\000' ' ' < "/proc/$monitor/cmdline")" = "$2 " ]; then
+        kill "$monitor" 2>/dev/null
+      fi ;;
+  esac
+  rm -f "$file"
+}
+
 cleanup_iptables() {
-  local monitor
-  if [ -f "$rillproxy_run/dns-monitor.pid" ]; then
-    monitor=$(cat "$rillproxy_run/dns-monitor.pid")
-    if [ -r "/proc/$monitor/cmdline" ] &&
-       [ "$(tr '\000' ' ' < "/proc/$monitor/cmdline")" = "ip monitor route " ]; then
-      kill "$monitor" 2>/dev/null
-    fi
-    rm -f "$rillproxy_run/dns-monitor.pid"
-  fi
+  stop_monitor "$rillproxy_run/tc-monitor.pid" "tc monitor"
+  stop_monitor "$rillproxy_run/dns-monitor.pid" "ip monitor route"
   "$scripts_dir/rillproxy.control" restore-tether
   rm -f "$rillproxy_run/addresses.cache"
   for iptables in "$IPV" "$IP6V"; do
@@ -708,6 +728,9 @@ apply_rules() {
     disable_ipv6
   fi
   if [ "$client_dns" = true ]; then
+    if [ "$ipv6" = true ] && command -v tc >/dev/null; then
+      watch_tether_filters </dev/null >"$rillproxy_run/tc-monitor.log" 2>&1 &
+    fi
     watch_downstreams </dev/null >"$rillproxy_run/dns-monitor.log" 2>&1 &
   fi
   "$scripts_dir/rillproxy.control" pid >/dev/null

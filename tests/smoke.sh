@@ -32,6 +32,7 @@ case "${0##*/}" in
     case "$*" in
       "filter show dev wlan2 ingress")
         if [ -f mock-filter ]; then cat mock-filter; fi
+        if [ -f foreign-filter ]; then cat foreign-filter; fi
         echo "filter protocol ipv6 pref 2 bpf chain 0 handle 0x1 prog_offload_schedcls_tether_upstream6_ether:[*fsobj] direct-action not_in_hw" ;;
       "filter add dev wlan2 ingress protocol ipv6 pref 1 handle 0x5250 matchall classid 1:5250")
         test ! -f mock-filter || exit 1
@@ -140,6 +141,23 @@ grep -qx 1010110 rillproxy/run/appuid.list
 cp /bin/sh rillproxy/bin/clash
 rillproxy/bin/clash -c 'while sleep 1; do :; done' &
 child=$!
+# An empty on-disk cache needs repair even when Mihomo has rules in memory.
+mkdir -p rillproxy/clash/ruleset
+echo "$child" > rillproxy/run/rillproxy.pid
+cat > rillproxy/bin/curl <<'MOCK'
+#!/bin/sh
+case " $* " in
+  *" -X PUT "*) echo refresh >> "$TRACE" ;;
+  *) echo '{"providers":{"demo":{"vehicleType":"HTTP","ruleCount":5}}}' ;;
+esac
+MOCK
+chmod +x rillproxy/bin/curl
+: > rillproxy/clash/ruleset/demo.txt
+"$ctl" rules repair | grep -qx 'demo updated'
+echo example.org > rillproxy/clash/ruleset/demo.txt
+"$ctl" rules repair | grep -qx 'demo 5 -'
+test "$(grep -cx refresh "$TRACE")" -eq 1
+rm rillproxy/bin/curl rillproxy/run/rillproxy.pid
 for mode in tproxy redirect mixed enhance tun; do
   "$ctl" configure clash "$mode" false false
   "$ctl" profile | grep -qx "mode=$mode"
@@ -200,6 +218,14 @@ for mode in enhance tproxy; do
   rm mock-filter
   "$ctl" addresses
   test "$(grep -c '^tc filter add ' "$TRACE")" -eq 2
+  # If another IPv6 classifier appears it must never be shadowed.
+  echo "filter protocol ipv6 pref 8 bpf chain 0" > foreign-filter
+  "$ctl" addresses
+  test ! -f mock-filter
+  test -s foreign-filter
+  rm foreign-filter
+  "$ctl" addresses
+  test -s mock-filter
   rillproxy/scripts/rillproxy.iptables disable
   test ! -f mock-filter
   grep -q ' -X RILLPROXY_DNS' "$TRACE"
