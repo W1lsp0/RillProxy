@@ -1,3 +1,6 @@
+#### Changelog v0.4.6 - 15-12-26
+- Add V2Ray link import, Clash configuration import and subscription refresh. Preserve existing user settings and profiles during upgrades.
+
 # RillProxy v0.4.5
 
 - 修复热点机应用占用 UDP 端口时，Mihomo 通过 TPROXY 给接入设备回包失败的问题。
