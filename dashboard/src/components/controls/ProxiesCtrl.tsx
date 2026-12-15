@@ -1,5 +1,5 @@
-import { can } from '@/assembly/backend'
-import { configs, updateConfigs } from '@/assembly/config'
+import { can } from "@/assembly/backend";
+import { configs, updateConfigs } from "@/assembly/config";
 import {
   allProxiesLatencyTest,
   fetchProxies,
@@ -7,14 +7,23 @@ import {
   proxyGroupList,
   proxyProviederList,
   updateProxyProvider,
-} from '@/assembly/proxies'
-import { useCtrlsBar } from '@/composables/use-ctrls-bar'
-import { PROXY_SORT_TYPE, PROXY_TAB_TYPE, ROUTE_NAME, SETTINGS_MENU_KEY } from '@/constant'
-import { renderProxiesPageItems } from '@/helper/proxies'
-import { isProxyNodeSearchMode, toggleProxySearchMode } from '@/helper/proxy-search'
-import { getMinCardWidth } from '@/helper/utils'
-import { proxiesFilter, proxiesTabShow } from '@/store/proxies'
-import { isProxyFolderModeActive } from '@/store/proxy-folders'
+} from "@/assembly/proxies";
+import { useCtrlsBar } from "@/composables/use-ctrls-bar";
+import {
+  PROXY_SORT_TYPE,
+  PROXY_TAB_TYPE,
+  ROUTE_NAME,
+  SETTINGS_MENU_KEY,
+} from "@/constant";
+import { renderProxiesPageItems } from "@/helper/proxies";
+import {
+  isProxyNodeSearchMode,
+  toggleProxySearchMode,
+} from "@/helper/proxy-search";
+import { showUpdateConfigModal } from "@/helper/backend-actions";
+import { getMinCardWidth } from "@/helper/utils";
+import { proxiesFilter, proxiesTabShow } from "@/store/proxies";
+import { isProxyFolderModeActive } from "@/store/proxy-folders";
 import {
   automaticDisconnection,
   collapseGroupMap,
@@ -28,9 +37,10 @@ import {
   proxySortType,
   twoColumnProxyGroup,
   useSmartGroupSort,
-} from '@/store/settings'
+} from "@/store/settings";
 import {
   ArrowPathIcon,
+  ArrowDownTrayIcon,
   BoltIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -38,87 +48,100 @@ import {
   RectangleGroupIcon,
   RectangleStackIcon,
   WrenchScrewdriverIcon,
-} from '@heroicons/vue/24/outline'
-import { every } from 'lodash'
-import { computed, defineComponent, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
-import CtrlsBar from '../common/CtrlsBar.vue'
-import DialogWrapper from '../common/DialogWrapper.vue'
-import SegmentedControl from '../common/SegmentedControl.vue'
-import SelectInput from '../common/SelectInput.vue'
-import TextInput from '../common/TextInput.vue'
-import DaeEntryModal from '../proxies/DaeEntryModal.vue'
+} from "@heroicons/vue/24/outline";
+import { every } from "lodash";
+import { computed, defineComponent, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
+import CtrlsBar from "../common/CtrlsBar.vue";
+import DialogWrapper from "../common/DialogWrapper.vue";
+import SegmentedControl from "../common/SegmentedControl.vue";
+import SelectInput from "../common/SelectInput.vue";
+import TextInput from "../common/TextInput.vue";
+import DaeEntryModal from "../proxies/DaeEntryModal.vue";
 
 export default defineComponent({
-  name: 'ProxiesCtrl',
+  name: "ProxiesCtrl",
   setup() {
-    const { t } = useI18n()
-    const router = useRouter()
-    const isUpgrading = ref(false)
-    const isAllLatencyTesting = ref(false)
-    const settingsModel = ref(false)
-    const entryManagerModel = ref(false)
-    const { isLargeCtrlsBar } = useCtrlsBar()
+    const { t } = useI18n();
+    const router = useRouter();
+    const isUpgrading = ref(false);
+    const isAllLatencyTesting = ref(false);
+    const settingsModel = ref(false);
+    const entryManagerModel = ref(false);
+    const { isLargeCtrlsBar } = useCtrlsBar();
     const handlerClickUpdateAllProviders = async () => {
-      if (isUpgrading.value) return
-      isUpgrading.value = true
+      if (isUpgrading.value) return;
+      isUpgrading.value = true;
       try {
         await Promise.all(
-          proxyProviederList.value.map((provider) => updateProxyProvider(provider.name)),
-        )
-        await fetchProxies()
-        isUpgrading.value = false
+          proxyProviederList.value.map((provider) =>
+            updateProxyProvider(provider.name),
+          ),
+        );
+        await fetchProxies();
+        isUpgrading.value = false;
       } catch {
-        await fetchProxies()
-        isUpgrading.value = false
+        await fetchProxies();
+        isUpgrading.value = false;
       }
-    }
+    };
 
     const hasProviders = computed(() => {
-      return proxyProviederList.value.length > 0
-    })
+      return proxyProviederList.value.length > 0;
+    });
 
     const foldersUiVisible = computed(
-      () => isProxyFolderModeActive.value && proxiesTabShow.value === PROXY_TAB_TYPE.PROXIES,
-    )
+      () =>
+        isProxyFolderModeActive.value &&
+        proxiesTabShow.value === PROXY_TAB_TYPE.PROXIES,
+    );
 
-    const defaultModes = ['direct', 'rule', 'global']
+    const defaultModes = ["direct", "rule", "global"];
     const modeList = computed(() => {
-      return configs.value?.['mode-list'] || configs.value?.['modes'] || defaultModes
-    })
+      return (
+        configs.value?.["mode-list"] || configs.value?.["modes"] || defaultModes
+      );
+    });
     const needTranslateModes = computed(() => {
-      return every(modeList.value, (mode) => defaultModes.includes(mode.toLowerCase()))
-    })
+      return every(modeList.value, (mode) =>
+        defaultModes.includes(mode.toLowerCase()),
+      );
+    });
 
     const handlerModeChange = (mode: string) => {
-      updateConfigs({ mode })
-    }
+      updateConfigs({ mode });
+    };
 
     const handlerClickLatencyTestAll = async () => {
-      if (isAllLatencyTesting.value) return
-      isAllLatencyTesting.value = true
+      if (isAllLatencyTesting.value) return;
+      isAllLatencyTesting.value = true;
       try {
-        await allProxiesLatencyTest()
-        isAllLatencyTesting.value = false
+        await allProxiesLatencyTest();
+        isAllLatencyTesting.value = false;
       } catch {
-        isAllLatencyTesting.value = false
+        isAllLatencyTesting.value = false;
       }
-    }
+    };
 
     const hasNotCollapsed = computed(() => {
-      return renderProxiesPageItems.value.some((name) => collapseGroupMap.value[name])
-    })
+      return renderProxiesPageItems.value.some(
+        (name) => collapseGroupMap.value[name],
+      );
+    });
 
     const handlerClickToggleCollapse = () => {
       collapseGroupMap.value = Object.fromEntries(
-        renderProxiesPageItems.value.map((name) => [name, !hasNotCollapsed.value]),
-      )
-    }
+        renderProxiesPageItems.value.map((name) => [
+          name,
+          !hasNotCollapsed.value,
+        ]),
+      );
+    };
 
     const handlerResetProxyCardWidth = () => {
-      minProxyCardWidth.value = getMinCardWidth(proxyCardSize.value)
-    }
+      minProxyCardWidth.value = getMinCardWidth(proxyCardSize.value);
+    };
 
     const tabsWithNumbers = computed(() => {
       return Object.values(PROXY_TAB_TYPE).map((type) => {
@@ -128,67 +151,79 @@ export default defineComponent({
             type === PROXY_TAB_TYPE.PROXIES
               ? proxyGroupList.value.length
               : proxyProviederList.value.length,
-        }
-      })
-    })
+        };
+      });
+    });
     return () => {
       const tabs = (
         <SegmentedControl
           modelValue={proxiesTabShow.value}
-          onUpdate:modelValue={(value) => (proxiesTabShow.value = value as PROXY_TAB_TYPE)}
+          onUpdate:modelValue={(value) =>
+            (proxiesTabShow.value = value as PROXY_TAB_TYPE)
+          }
           options={tabsWithNumbers.value.map(({ type, count }) => ({
             value: type,
             label: t(type),
             count,
           }))}
         />
-      )
-      const manageEntriesIcon = (can('entryManage') || can('groupConfigPatch')) && (
+      );
+      const manageEntriesIcon = (can("entryManage") ||
+        can("groupConfigPatch")) && (
         <>
           <button
             class="btn btn-circle btn-sm"
-            title={t('daeEntries')}
+            title={t("daeEntries")}
             onClick={() => (entryManagerModel.value = true)}
           >
             <RectangleStackIcon class="h-4 w-4" />
           </button>
           <DaeEntryModal v-model={entryManagerModel.value} />
         </>
-      )
+      );
       const upgradeAllIcon = proxiesTabShow.value === PROXY_TAB_TYPE.PROVIDER &&
-        can('proxyProviderUpdate') && (
+        can("proxyProviderUpdate") && (
           <button
             class="btn btn-circle btn-sm"
             onClick={handlerClickUpdateAllProviders}
           >
-            <ArrowPathIcon class={['h-4 w-4', isUpgrading.value && 'animate-spin']} />
+            <ArrowPathIcon
+              class={["h-4 w-4", isUpgrading.value && "animate-spin"]}
+            />
           </button>
-        )
-      const modeSelect = configs.value && can('configPatch') && (
+        );
+      const modeSelect = configs.value && can("configPatch") && (
         <SelectInput
-          class={['select select-sm', isLargeCtrlsBar.value ? 'min-w-40' : 'min-w-24']}
+          class={[
+            "select select-sm",
+            isLargeCtrlsBar.value ? "min-w-40" : "min-w-24",
+          ]}
           modelValue={configs.value.mode}
-          onUpdate:modelValue={(value) => (configs.value!.mode = value as string)}
+          onUpdate:modelValue={(value) =>
+            (configs.value!.mode = value as string)
+          }
           onChange={(value) => handlerModeChange(value as string)}
           options={modeList.value.map((value) => ({
             value,
             label: needTranslateModes.value ? t(value.toLowerCase()) : value,
           }))}
         />
-      )
+      );
       const sort = (
         <SelectInput
-          class={['select select-sm']}
+          class={["select select-sm"]}
           modelValue={proxySortType.value}
-          onUpdate:modelValue={(value) => (proxySortType.value = value as PROXY_SORT_TYPE)}
+          onUpdate:modelValue={(value) =>
+            (proxySortType.value = value as PROXY_SORT_TYPE)
+          }
           options={Object.values(PROXY_SORT_TYPE).map((value) => ({
             value,
             label: t(value),
           }))}
         />
-      )
+      );
 
-      const latencyTestAll = can('latencyTest') && (
+      const latencyTestAll = can("latencyTest") && (
         <button
           class="btn btn-circle btn-sm"
           onClick={handlerClickLatencyTestAll}
@@ -199,15 +234,15 @@ export default defineComponent({
             <BoltIcon class="h-4 w-4" />
           )}
         </button>
-      )
+      );
 
       const toggleCollapseAll = (
         <button
           class={[
-            'btn btn-circle btn-sm',
+            "btn btn-circle btn-sm",
             twoColumnProxyGroup.value &&
               proxiesTabShow.value === PROXY_TAB_TYPE.PROXIES &&
-              'max-sm:hidden',
+              "max-sm:hidden",
           ]}
           onClick={handlerClickToggleCollapse}
         >
@@ -217,17 +252,21 @@ export default defineComponent({
             <ChevronDownIcon class="h-4 w-4" />
           )}
         </button>
-      )
+      );
 
       const searchPlaceholder = isProxyNodeSearchMode.value
-        ? `${t('searchProxyNode')} | Regex`
-        : `${t('searchProxyGroup')} | Regex`
+        ? `${t("searchProxyNode")} | Regex`
+        : `${t("searchProxyGroup")} | Regex`;
       const searchInput = (
-        <div class={['relative w-32 flex-1', isLargeCtrlsBar.value && 'max-w-80']}>
+        <div
+          class={["relative w-32 flex-1", isLargeCtrlsBar.value && "max-w-80"]}
+        >
           <button
             class="btn btn-circle btn-ghost btn-xs absolute top-1/2 left-1 z-20 h-6 min-h-6 w-6 -translate-y-1/2 p-0"
             title={
-              isProxyNodeSearchMode.value ? t('proxySearchModeGlobal') : t('proxySearchModeGroup')
+              isProxyNodeSearchMode.value
+                ? t("proxySearchModeGlobal")
+                : t("proxySearchModeGroup")
             }
             onClick={toggleProxySearchMode}
           >
@@ -244,7 +283,7 @@ export default defineComponent({
             class="w-full pl-7"
           />
         </div>
-      )
+      );
 
       const settingsModal = (
         <>
@@ -256,17 +295,19 @@ export default defineComponent({
           </button>
           <DialogWrapper
             v-model={settingsModel.value}
-            title={t('proxySettings')}
+            title={t("proxySettings")}
           >
             <div class="flex flex-col gap-3 text-sm">
               <div class="settings-grid">
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('sortBy')}</div>
+                  <div class="setting-item-label">{t("sortBy")}</div>
                   {sort}
                 </div>
                 {hasSmartGroup.value && (
                   <div class="setting-item">
-                    <div class="setting-item-label">{t('useSmartGroupSort')}</div>
+                    <div class="setting-item-label">
+                      {t("useSmartGroupSort")}
+                    </div>
                     <input
                       class="toggle"
                       type="checkbox"
@@ -275,7 +316,9 @@ export default defineComponent({
                   </div>
                 )}
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('groupProxiesByProvider')}</div>
+                  <div class="setting-item-label">
+                    {t("groupProxiesByProvider")}
+                  </div>
                   <input
                     type="checkbox"
                     class="toggle"
@@ -283,7 +326,7 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('unavailableProxy')}</div>
+                  <div class="setting-item-label">{t("unavailableProxy")}</div>
                   <input
                     type="checkbox"
                     class="toggle"
@@ -291,7 +334,7 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('manageHiddenGroup')}</div>
+                  <div class="setting-item-label">{t("manageHiddenGroup")}</div>
                   <input
                     class="toggle"
                     type="checkbox"
@@ -299,7 +342,9 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('automaticDisconnection')}</div>
+                  <div class="setting-item-label">
+                    {t("automaticDisconnection")}
+                  </div>
                   <input
                     class="toggle"
                     type="checkbox"
@@ -307,7 +352,9 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('displayFinalOutbound')}</div>
+                  <div class="setting-item-label">
+                    {t("displayFinalOutbound")}
+                  </div>
                   <input
                     class="toggle"
                     type="checkbox"
@@ -315,7 +362,9 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('disableProxiesPageTextSelect')}</div>
+                  <div class="setting-item-label">
+                    {t("disableProxiesPageTextSelect")}
+                  </div>
                   <input
                     class="toggle"
                     type="checkbox"
@@ -323,7 +372,7 @@ export default defineComponent({
                   />
                 </div>
                 <div class="setting-item">
-                  <div class="setting-item-label">{t('minProxyCardWidth')}</div>
+                  <div class="setting-item-label">{t("minProxyCardWidth")}</div>
                   <div class="join">
                     <input
                       class="input input-sm join-item w-20"
@@ -334,7 +383,7 @@ export default defineComponent({
                       class="btn join-item btn-sm"
                       onClick={handlerResetProxyCardWidth}
                     >
-                      {t('reset')}
+                      {t("reset")}
                     </button>
                   </div>
                 </div>
@@ -342,19 +391,30 @@ export default defineComponent({
               <button
                 class="btn btn-block"
                 onClick={() => {
-                  settingsModel.value = false
+                  settingsModel.value = false;
                   router.push({
                     name: ROUTE_NAME.settings,
                     query: { section: SETTINGS_MENU_KEY.proxies },
-                  })
+                  });
                 }}
               >
-                {t('moreSettings')}
+                {t("moreSettings")}
               </button>
             </div>
           </DialogWrapper>
         </>
-      )
+      );
+
+      const importNodes = can("updateConfigs") && (
+        <button
+          class="btn btn-sm gap-1"
+          title={t("importProxyLinks")}
+          onClick={() => (showUpdateConfigModal.value = true)}
+        >
+          <ArrowDownTrayIcon class="h-4 w-4" />
+          <span class="max-sm:hidden">{t("importProxyLinks")}</span>
+        </button>
+      );
 
       const content = !isLargeCtrlsBar.value ? (
         <div class="flex flex-col gap-2 p-2">
@@ -367,6 +427,7 @@ export default defineComponent({
           <div class="flex w-full gap-2">
             {modeSelect}
             {searchInput}
+            {importNodes}
             {settingsModal}
             {manageEntriesIcon}
             {toggleCollapseAll}
@@ -378,15 +439,16 @@ export default defineComponent({
           {hasProviders.value && tabs}
           {modeSelect}
           <div class="flex flex-1">{searchInput}</div>
+          {importNodes}
           {upgradeAllIcon}
           {settingsModal}
           {manageEntriesIcon}
           {toggleCollapseAll}
           {latencyTestAll}
         </div>
-      )
+      );
 
-      return <CtrlsBar solid={foldersUiVisible.value}>{content}</CtrlsBar>
-    }
+      return <CtrlsBar solid={foldersUiVisible.value}>{content}</CtrlsBar>;
+    };
   },
-})
+});
