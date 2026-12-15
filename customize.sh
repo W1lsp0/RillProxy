@@ -51,8 +51,11 @@ if [ -d "/data/adb/rillproxy" ]; then
   ui_print "— Backup existing rillproxy data"
   temp_bak=$(mktemp -d "/data/adb/rillproxy-backup.XXXXXXXXXX") || abort "Backup failed"
   temp_dir="${temp_bak}"
-  mv /data/adb/rillproxy/* "${temp_dir}/" || abort "Backup failed"
-  mv "$MODPATH/rillproxy/"* /data/adb/rillproxy/ || abort "Upgrade failed. Backup: $temp_dir"
+  # Keep the live data directory in place. Some managers remove or partially
+  # replace module files during an overwrite install, so moving the directory
+  # can leave the restore phase without a stable destination.
+  cp -a /data/adb/rillproxy/. "${temp_dir}/" || abort "Backup failed"
+  cp -a "$MODPATH/rillproxy/." /data/adb/rillproxy/ || abort "Upgrade failed. Backup: $temp_dir"
   backup_rillproxy="true"
 else
   mv "$MODPATH/rillproxy" /data/adb/
@@ -221,6 +224,12 @@ if [ "${backup_rillproxy}" = "true" ]; then
   for dir in clash xray v2fly sing-box hysteria; do
     restore_config "$dir"
   done
+
+  # A profile is the user's primary data. Refuse to finish silently if the
+  # backup contained profiles but the restored directory is empty.
+  if ls "$temp_dir/clash/"*.y*ml >/dev/null 2>&1 && ! ls /data/adb/rillproxy/clash/*.y*ml >/dev/null 2>&1; then
+    abort "Configuration restore failed. Backup: $temp_dir"
+  fi
 
   restore_kernel() {
     kernel_name="$1"
