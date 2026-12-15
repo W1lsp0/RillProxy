@@ -9,6 +9,11 @@ umask 077
 tmp=$(mktemp "$base/run/policy.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 export POLICY="$base/policies/hotspot.yaml"
+import_file="$base/clash/rillproxy-import.yaml"
+if [ ! -f "$import_file" ]; then
+  printf 'proxies: []\n' >"$import_file"
+  chmod 0600 "$import_file"
+fi
 "$base/bin/yq" '
   load(strenv(POLICY)) as $p |
   .dns = $p.dns |
@@ -17,7 +22,13 @@ export POLICY="$base/policies/hotspot.yaml"
   .rules = $p.rules |
   .rule-providers = $p.rule-providers |
   .mode = "rule" |
-  .allow-lan = false
+  .allow-lan = false |
+  ."proxy-providers"."RillProxy-Imported" = {
+    "type": "file",
+    "path": "./rillproxy-import.yaml",
+    "health-check": {"enable": true, "interval": 600, "url": "https://cp.cloudflare.com/generate_204"}
+  } |
+  (."proxy-groups"[] | select(.name == "PROXY") | .use) = (((."use" // []) + ["RillProxy-Imported"]) | unique)
 ' "$source_file" >"$tmp"
 "$base/bin/yq" -e '(.proxy-groups[] | select(.name == "PROXY")) and
    (.rules[-1] == "MATCH,PROXY") and ((.rule-providers | length) > 0)' "$tmp" >/dev/null

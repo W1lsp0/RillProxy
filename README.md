@@ -22,6 +22,7 @@
 | 共享网络 | 通过 Wi-Fi 热点或 USB 共享接入其他设备。热点手机自身也可以使用代理。 |
 | 分流 | 按域名和 IP 决定直连或代理。可单独选择热点手机上哪些应用使用代理。 |
 | 内置面板 | 在模块内切换配置和节点、测试延迟、查看连接与日志、更新规则。面板基于 Zashboard，无需跳转浏览器。 |
+| 节点导入 | 在配置面板直接导入 VLESS、VMess、Trojan、Shadowsocks 链接，或从文件和订阅 URL 更新完整 Clash YAML。 |
 | 自动化 | 根据 Wi-Fi 连接状态和网络名称启停服务，按计划检查规则缓存。 |
 
 **热点和代理是两个独立开关。** 停止 RillProxy 后，Android 可能继续直接共享网络。要让接入设备断网，请同时关闭网络共享。
@@ -51,6 +52,8 @@
 
 3. 选中其中一份配置并重启服务。RillProxy 在运行时副本中合并策略，保留原文件中的节点和策略组。切换列表内的配置时，分流规则保持一致。
 
+启用共享策略的配置会自动包含 `RillProxy-Imported` 节点池。面板中的 V2Ray 链接导入会写入这个节点池，并刷新 `PROXY` 策略组，不会覆盖原有节点或规则。
+
 共享策略优先直连内网、中国大陆站点和指定的 Apple、Microsoft CDN。Google、命中境外规则的域名以及最终未匹配的流量走 `PROXY`。具体匹配顺序和例外见[策略文件](rillproxy/policies/hotspot.yaml)。
 
 Mihomo 每 24 小时检查 8 个规则集。启用定时任务后，每小时第 17 分钟会额外检查缓存，重试缺失、为空或已满 36 小时的规则集。首次使用需要能连接规则源。也可在 **规则** 页手动更新，最近一次定时检查结果保存在 `run/rules.log`。
@@ -79,6 +82,7 @@ A tablet on your phone's hotspot can reach local devices directly while a laptop
 | Tethering | Share the connection over Wi-Fi or USB. The host phone can also use the proxy. |
 | Routing | Route traffic by domain or IP address. Choose which apps on the host phone use the proxy. |
 | Built-in dashboard | Switch profiles and nodes, test latency, inspect connections and logs, and refresh rules in the bundled Zashboard interface. |
+| Node import | Import VLESS, VMess, Trojan and Shadowsocks links, or load a complete Clash YAML from a file or subscription URL. |
 | Automation | Start or stop the service based on Wi-Fi connectivity and network names. Schedule checks for stale rule caches. |
 
 **Tethering and the proxy service have separate switches.** Android may continue sharing a direct connection after you stop RillProxy. Turn off tethering as well to disconnect clients.
@@ -107,6 +111,8 @@ Keep nodes for different regions in separate profiles and manage DNS, sniffing a
    ```
 
 3. Select a listed profile and restart the service. RillProxy merges the policy into a runtime copy, preserving the original nodes and groups. Switching between listed profiles keeps the same routing rules.
+
+Profiles using the shared policy automatically include the `RillProxy-Imported` provider. V2Ray links imported from the dashboard are written to that provider and refreshed in the `PROXY` group without replacing the existing nodes or rules.
 
 The shared policy routes local networks, mainland Chinese sites and selected Apple and Microsoft CDNs directly. Google, domains on the overseas proxy list and unmatched traffic use `PROXY`. See the [policy file](rillproxy/policies/hotspot.yaml) for rule order and exceptions.
 

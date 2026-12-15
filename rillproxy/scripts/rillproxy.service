@@ -11,6 +11,23 @@ rillproxy_process() {
   "$scripts_dir/rillproxy.control" pid 2>/dev/null
 }
 
+start_import_server() {
+  [ "$bin_name" = "clash" ] || return 0
+  if [ -f "$rillproxy_run/import.pid" ] && kill -0 "$(cat "$rillproxy_run/import.pid")" 2>/dev/null; then
+    return 0
+  fi
+  nohup busybox setuidgid "${rillproxy_user_group}" "$scripts_dir/rillproxy.control" serve-import \
+    >"$rillproxy_run/import.log" 2>&1 &
+  echo "$!" >"$rillproxy_run/import.pid"
+}
+
+stop_import_server() {
+  if [ -f "$rillproxy_run/import.pid" ]; then
+    kill "$(cat "$rillproxy_run/import.pid")" 2>/dev/null || :
+    rm -f "$rillproxy_run/import.pid"
+  fi
+}
+
 PROPFILE="/data/adb/modules/rillproxy/module.prop"
 log_backup="false"
 
@@ -720,6 +737,7 @@ start_rillproxy() {
     echo "$$" > /sys/fs/cgroup/cgroup.procs || log Warning "Could not leave the app freezer group"
   fi
   rillproxy_run_bin
+  start_import_server
   rillproxy_cgroup
   # Each launcher has already waited one second. Check once more after settling.
   sleep 1
@@ -734,6 +752,7 @@ start_rillproxy() {
 
 stop_rillproxy() {
   stop_cron
+  stop_import_server
   "$scripts_dir/rillproxy.control" terminate || return 1
   rm -f "$rillproxy_run/mihomo-runtime.yaml" "$rillproxy_run/hotspot.yaml"
   sed -Ei "s/^description=(\[.*][[:space:]]*)?/description=[ $current_time | $bin_name stopped ] /g" "$PROPFILE"

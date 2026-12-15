@@ -11,7 +11,8 @@ mod tether;
 use std::{
     env,
     fs::{self, File},
-    io,
+    io::{self, Read, Write},
+    net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     thread::sleep,
@@ -162,6 +163,66 @@ impl Controller {
         Ok(())
     }
 
+    fn serve_import(&self) -> Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:9091")?;
+        for stream in listener.incoming() {
+            if let Ok(stream) = stream {
+                let _ = self.handle_import(stream);
+            }
+        }
+        Ok(())
+    }
+
+    fn handle_import(&self, mut stream: TcpStream) -> Result<()> {
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let mut request = Vec::with_capacity(4096);
+        let mut headers_end = None;
+        while request.len() < 64 * 1024 {
+            let mut chunk = [0u8; 2048];
+            let count = stream.read(&mut chunk)?;
+            if count == 0 { break; }
+            request.extend_from_slice(&chunk[..count]);
+            if let Some(index) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                headers_end = Some(index + 4);
+                break;
+            }
+        }
+        let Some(headers_end) = headers_end else { return self.import_response(&mut stream, 400, "Invalid request"); };
+        let header_text = String::from_utf8_lossy(&request[..headers_end]);
+        let request_line = header_text.lines().next().unwrap_or_default();
+        if request_line.starts_with("OPTIONS ") {
+            return self.import_response(&mut stream, 204, "");
+        }
+        if !request_line.starts_with("POST /provider ") {
+            return self.import_response(&mut stream, 404, "Not found");
+        }
+        let length = header_text.lines()
+            .find_map(|line| line.strip_prefix("Content-Length:").or_else(|| line.strip_prefix("content-length:")))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .ok_or("Missing content length")?;
+        if length == 0 || length > 4 * 1024 * 1024 {
+            return self.import_response(&mut stream, 413, "Invalid body size");
+        }
+        while request.len() - headers_end < length {
+            let mut chunk = [0u8; 8192];
+            let count = stream.read(&mut chunk)?;
+            if count == 0 { return self.import_response(&mut stream, 400, "Incomplete body"); }
+            request.extend_from_slice(&chunk[..count]);
+        }
+        let content = &request[headers_end..headers_end + length];
+        let temporary = self.path("run/rillproxy-import.yaml.tmp");
+        fs::write(&temporary, content)?;
+        fs::rename(temporary, self.path("clash/rillproxy-import.yaml"))?;
+        self.import_response(&mut stream, 204, "")
+    }
+
+    fn import_response(&self, stream: &mut TcpStream, status: u16, body: &str) -> Result<()> {
+        let reason = match status { 204 => "No Content", 400 => "Bad Request", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
+        write!(stream, "HTTP/1.1 {status} {reason}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
+        stream.flush()?;
+        Ok(())
+    }
+
     fn dispatch(&self, args: &[String]) -> Result<()> {
         let cmd = args.first().map(String::as_str).unwrap_or_default();
         fs::create_dir_all(self.path("run"))?;
@@ -177,6 +238,7 @@ impl Controller {
             "apps" => return self.apps(),
             "profile" => return self.profile(),
             "hotspot" => return self.hotspot(&args[1..]),
+            "serve-import" => return self.serve_import(),
             "options" => return self.options(),
             "rules" => return self.rules(args.get(1).map(String::as_str).unwrap_or("status")),
             "panel" => return self.panel(&preferences::payload(args)?),
