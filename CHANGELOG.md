@@ -1,3 +1,6 @@
+#### Changelog v0.4.8 - 15-12-26
+- Add a visible node import button to the Proxies page. Keep VLESS, VMess, Trojan, Shadowsocks and Clash configuration import available without navigating to backend settings.
+
 #### Changelog v0.4.7 - 15-12-26
 - Fix overwrite upgrades by copying a complete backup before replacing module files. Restore existing settings, Clash profiles, imported nodes and selection files with a post-restore profile check.
 
