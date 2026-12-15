@@ -1,3 +1,6 @@
+#### Changelog v0.4.9 - 15-12-26
+- Recover profiles, settings and node configurations from the previous installer backup when an overwrite upgrade finds an empty profile directory. Keep the visible proxy-page import entry.
+
 #### Changelog v0.4.8 - 15-12-26
 - Add a visible node import button to the Proxies page. Keep VLESS, VMess, Trojan, Shadowsocks and Clash configuration import available without navigating to backend settings.
 
