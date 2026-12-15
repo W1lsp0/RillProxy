@@ -1,3 +1,6 @@
+#### Changelog v0.4.7 - 15-12-26
+- Fix overwrite upgrades by copying a complete backup before replacing module files. Restore existing settings, Clash profiles, imported nodes and selection files with a post-restore profile check.
+
 #### Changelog v0.4.6 - 15-12-26
 - Add V2Ray link import, Clash configuration import and subscription refresh. Preserve existing user settings and profiles during upgrades.
 
