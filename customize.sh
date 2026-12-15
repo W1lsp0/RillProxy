@@ -55,6 +55,20 @@ if [ -d "/data/adb/rillproxy" ]; then
   # replace module files during an overwrite install, so moving the directory
   # can leave the restore phase without a stable destination.
   cp -a /data/adb/rillproxy/. "${temp_dir}/" || abort "Backup failed"
+  # Recover from the previous installer backup when an overwrite install has
+  # already left the live profile directory empty. This makes the next update
+  # self-healing instead of requiring a manual copy on the device.
+  previous_backup=$(ls -dt /data/adb/rillproxy-backup.* 2>/dev/null | grep -Fxv "$temp_dir" | head -n 1)
+  if ! ls /data/adb/rillproxy/clash/*.y*ml >/dev/null 2>&1 &&
+     [ -n "$previous_backup" ] && ls "$previous_backup/clash/"*.y*ml >/dev/null 2>&1; then
+    ui_print "— Recovering profiles from $previous_backup"
+    for item in settings.ini hotspot.list ap.list.cfg gid.list.cfg package.list.cfg crontab.cfg; do
+      [ -e "$previous_backup/$item" ] && cp -a "$previous_backup/$item" "$temp_dir/"
+    done
+    for dir in clash xray v2fly sing-box hysteria; do
+      [ -d "$previous_backup/$dir" ] && mkdir -p "$temp_dir/$dir" && cp -a "$previous_backup/$dir/." "$temp_dir/$dir/"
+    done
+  fi
   cp -a "$MODPATH/rillproxy/." /data/adb/rillproxy/ || abort "Upgrade failed. Backup: $temp_dir"
   backup_rillproxy="true"
 else
