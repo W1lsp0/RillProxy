@@ -259,3 +259,15 @@ export const writeImportedProvider = async (payload: string) => {
   });
   if (!response.ok) throw new Error(`Import server HTTP ${response.status}`);
 };
+
+export const readImportedProvider = async () => {
+  const backend = activeBackend.value;
+  if (!backend) throw new Error("No active backend");
+  const url = new URL(getUrlFromBackend(backend));
+  url.port = "9091";
+  url.pathname = "/provider";
+  url.search = "";
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Import server HTTP ${response.status}`);
+  return response.text();
+};

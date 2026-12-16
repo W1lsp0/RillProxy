@@ -44,6 +44,7 @@ import {
   BoltIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  AdjustmentsHorizontalIcon,
   GlobeAltIcon,
   RectangleGroupIcon,
   RectangleStackIcon,
@@ -59,6 +60,7 @@ import SegmentedControl from "../common/SegmentedControl.vue";
 import SelectInput from "../common/SelectInput.vue";
 import TextInput from "../common/TextInput.vue";
 import DaeEntryModal from "../proxies/DaeEntryModal.vue";
+import ProxyNodeManagerModal from "../proxies/ProxyNodeManagerModal.vue";
 
 export default defineComponent({
   name: "ProxiesCtrl",
@@ -69,6 +71,7 @@ export default defineComponent({
     const isAllLatencyTesting = ref(false);
     const settingsModel = ref(false);
     const entryManagerModel = ref(false);
+    const nodeManagerModel = ref(false);
     const { isLargeCtrlsBar } = useCtrlsBar();
     const handlerClickUpdateAllProviders = async () => {
       if (isUpgrading.value) return;
@@ -406,14 +409,25 @@ export default defineComponent({
       );
 
       const importNodes = can("updateConfigs") && (
-        <button
-          class="btn btn-sm gap-1"
-          title={t("importProxyLinks")}
-          onClick={() => (showUpdateConfigModal.value = true)}
-        >
-          <ArrowDownTrayIcon class="h-4 w-4" />
-          <span class="max-sm:hidden">{t("importProxyLinks")}</span>
-        </button>
+        <>
+          <button
+            class="btn btn-sm gap-1"
+            title={t("importProxyLinks")}
+            onClick={() => (showUpdateConfigModal.value = true)}
+          >
+            <ArrowDownTrayIcon class="h-4 w-4" />
+            <span class="max-sm:hidden">{t("importProxyLinks")}</span>
+          </button>
+          <button
+            class="btn btn-sm gap-1"
+            title={t("manageImportedNodes")}
+            onClick={() => (nodeManagerModel.value = true)}
+          >
+            <AdjustmentsHorizontalIcon class="h-4 w-4" />
+            <span class="max-sm:hidden">{t("manageImportedNodes")}</span>
+          </button>
+          <ProxyNodeManagerModal v-model={nodeManagerModel.value} />
+        </>
       );
 
       const content = !isLargeCtrlsBar.value ? (

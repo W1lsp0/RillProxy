@@ -193,7 +193,14 @@ impl Controller {
         if request_line.starts_with("OPTIONS ") {
             return self.import_response(&mut stream, 204, "");
         }
-        if !request_line.starts_with("POST /provider ") {
+        if request_line.starts_with("GET /provider ") {
+            let path = self.path("clash/rillproxy-import.yaml");
+            let content = fs::read_to_string(path).unwrap_or_else(|_| "proxies: []\n".to_owned());
+            return self.import_payload_response(&mut stream, 200, "text/yaml; charset=utf-8", &content);
+        }
+        if !request_line.starts_with("POST /provider ")
+            && !request_line.starts_with("PUT /provider ")
+        {
             return self.import_response(&mut stream, 404, "Not found");
         }
         let length = header_text.lines()
@@ -217,8 +224,35 @@ impl Controller {
     }
 
     fn import_response(&self, stream: &mut TcpStream, status: u16, body: &str) -> Result<()> {
-        let reason = match status { 204 => "No Content", 400 => "Bad Request", 404 => "Not Found", 413 => "Payload Too Large", _ => "Error" };
-        write!(stream, "HTTP/1.1 {status} {reason}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
+        self.import_payload_response(
+            stream,
+            status,
+            "text/plain; charset=utf-8",
+            body,
+        )
+    }
+
+    fn import_payload_response(
+        &self,
+        stream: &mut TcpStream,
+        status: u16,
+        content_type: &str,
+        body: &str,
+    ) -> Result<()> {
+        let reason = match status {
+            200 => "OK",
+            204 => "No Content",
+            400 => "Bad Request",
+            404 => "Not Found",
+            413 => "Payload Too Large",
+            _ => "Error",
+        };
+        write!(
+            stream,
+            "HTTP/1.1 {status} {reason}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )?;
+        stream.write_all(body.as_bytes())?;
         stream.flush()?;
         Ok(())
     }
