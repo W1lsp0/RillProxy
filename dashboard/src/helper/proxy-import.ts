@@ -59,6 +59,27 @@ const parseVless = (raw: string, index: number): ImportedProxy => {
     proxy["grpc-opts"] = {
       "grpc-service-name": query.serviceName || query.serviceName || "",
     };
+  } else if (network === "xhttp") {
+    const xhttp: Record<string, unknown> = {
+      path: query.path ? decodeURIComponent(query.path) : "/",
+      host: query.host || url.hostname,
+      mode: query.mode || "auto",
+    };
+    if (query.extra) {
+      try {
+        const extra = JSON.parse(decodeURIComponent(query.extra)) as {
+          xmux?: { maxConcurrency?: number | string };
+        };
+        if (extra.xmux?.maxConcurrency !== undefined) {
+          xhttp["reuse-settings"] = {
+            "max-concurrency": extra.xmux.maxConcurrency,
+          };
+        }
+      } catch {
+        // Keep the valid XHTTP transport fields when optional extra data is malformed.
+      }
+    }
+    proxy["xhttp-opts"] = xhttp;
   }
   return proxy;
 };
