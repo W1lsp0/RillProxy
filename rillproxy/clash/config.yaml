@@ -1,4 +1,4 @@
-# RillProxy default policy profile. Add your nodes under proxies or import them from the dashboard.
+# RillProxy default policy profile. Node credentials stay local and can be imported from the dashboard.
 mixed-port: 7890
 allow-lan: false
 mode: rule
@@ -70,6 +70,28 @@ proxy-groups:
 - name: PROXY
   type: select
   proxies:
+  - 日本
+  - 美国
+  - 菲律宾
+  - 其他手动
+  - DIRECT
+- name: 日本
+  type: select
+  proxies:
+  - DIRECT
+- name: 美国
+  type: select
+  proxies:
+  - DIRECT
+- name: 菲律宾
+  type: select
+  proxies:
+  - DIRECT
+- name: 其他手动
+  type: select
+  use:
+  - RillProxy-Imported
+  proxies:
   - DIRECT
 rule-providers:
   meta-private:
@@ -136,6 +158,14 @@ rule-providers:
     proxy: PROXY
     url: https://ruleset.skk.moe/Clash/non_ip/microsoft_cdn.txt
     path: ./ruleset/sukka-microsoft-cdn.txt
+proxy-providers:
+  RillProxy-Imported:
+    type: file
+    path: ./rillproxy-import.yaml
+    health-check:
+      enable: true
+      interval: 600
+      url: https://cp.cloudflare.com/generate_204
 rules:
 - DOMAIN-SUFFIX,agentsmirror.com,DIRECT
 - DOMAIN,ip.uuswduu.de,DIRECT
