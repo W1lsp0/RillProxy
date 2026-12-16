@@ -1,3 +1,6 @@
+#### Changelog v0.5.3 - 16-12-26
+- Preserve XHTTP path, host, mode and XMUX concurrency when importing VLESS links.
+
 #### Changelog v0.5.2 - 16-12-26
 - Rename the manual profile to manual.yaml, keep ALONG.yaml as a separate subscription profile, remove stale upgrade backups, and ship a default Clash profile with the complete routing rules instead of an empty template.
 
