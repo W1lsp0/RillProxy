@@ -140,20 +140,21 @@
 
 <script setup lang="ts">
 import { fetchConfigs, loadConfigs } from "@/assembly/config";
-import { fetchProxies, updateProxyProvider } from "@/assembly/proxies";
+import { fetchProxies } from "@/assembly/proxies";
+import { restartCore } from "@/assembly/version";
 import { fetchRules } from "@/assembly/rules";
 import { notifyActionPending, showNotification } from "@/helper/notification";
 import { notifyRequestError } from "@/helper/request-error";
 import {
   isClashConfig,
   parseProxyLinks,
-  serializeProxyProvider,
-  writeImportedProvider,
+  readActiveConfig,
+  writeActiveConfig,
 } from "@/helper/proxy-import";
 import { onMounted, ref, watch } from "vue";
+import * as YAML from "yaml";
 import DialogWrapper from "../../common/DialogWrapper.vue";
 
-const IMPORT_PROVIDER = "RillProxy-Imported";
 const modalValue = defineModel<boolean>();
 const isReady = ref(false);
 const mode = ref<"links" | "clash">("links");
@@ -194,15 +195,23 @@ const handleImportLinks = async () => {
   const notifyKey = notifyActionPending("importProxyLinks");
   try {
     const proxies = parseProxyLinks(proxyLinks.value);
-    await writeImportedProvider(serializeProxyProvider(proxies));
-    await updateProxyProvider(IMPORT_PROVIDER);
+    const current = YAML.parse(await readActiveConfig()) as Record<
+      string,
+      unknown
+    >;
+    const existing = Array.isArray(current.proxies) ? current.proxies : [];
+    const byName = new Map(
+      [...existing, ...proxies].map((proxy) => [
+        String((proxy as Record<string, unknown>).name),
+        proxy,
+      ]),
+    );
+    current.proxies = [...byName.values()];
+    await writeActiveConfig(YAML.stringify(current));
+    await restartCore();
     finish(notifyKey);
   } catch (e) {
-    if (String(e).toLowerCase().includes("resource not found")) {
-      showNotification({ content: "importProxyProviderMissing", type: "alert-error" });
-    } else {
-      notifyRequestError(e, notifyKey);
-    }
+    notifyRequestError(e, notifyKey);
   } finally {
     isUpdating.value = false;
   }

@@ -173,6 +173,25 @@ impl Controller {
         Ok(())
     }
 
+    fn active_clash_config(&self) -> PathBuf {
+        let name = fs::read_to_string(self.path("settings.ini"))
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix("name_clash_config="))
+                    .map(|value| value.trim().trim_matches(['"', '\'']).to_owned())
+            })
+            .filter(|value| {
+                !value.is_empty()
+                    && !value.contains('/')
+                    && !value.contains('\\')
+                    && value != "."
+                    && value != ".."
+            })
+            .unwrap_or_else(|| "config.yaml".to_owned());
+        self.path("clash").join(name)
+    }
+
     fn handle_import(&self, mut stream: TcpStream) -> Result<()> {
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         let mut request = Vec::with_capacity(4096);
@@ -193,14 +212,13 @@ impl Controller {
         if request_line.starts_with("OPTIONS ") {
             return self.import_response(&mut stream, 204, "");
         }
-        if request_line.starts_with("GET /provider ") {
-            let path = self.path("clash/rillproxy-import.yaml");
-            let content = fs::read_to_string(path).unwrap_or_else(|_| "proxies: []\n".to_owned());
+        if request_line.starts_with("GET /config ") {
+            let content = fs::read_to_string(self.active_clash_config())
+                .map_err(|_| "Active Clash config not found")?;
             return self.import_payload_response(&mut stream, 200, "text/yaml; charset=utf-8", &content);
         }
-        if !request_line.starts_with("POST /provider ")
-            && !request_line.starts_with("PUT /provider ")
-        {
+        let is_config_write = request_line.starts_with("PUT /config ");
+        if !is_config_write {
             return self.import_response(&mut stream, 404, "Not found");
         }
         let length = header_text.lines()
@@ -217,9 +235,9 @@ impl Controller {
             request.extend_from_slice(&chunk[..count]);
         }
         let content = &request[headers_end..headers_end + length];
-        let temporary = self.path("run/rillproxy-import.yaml.tmp");
+        let temporary = self.path("run/rillproxy-config.tmp");
         fs::write(&temporary, content)?;
-        fs::rename(temporary, self.path("clash/rillproxy-import.yaml"))?;
+        fs::rename(temporary, self.active_clash_config())?;
         self.import_response(&mut stream, 204, "")
     }
 

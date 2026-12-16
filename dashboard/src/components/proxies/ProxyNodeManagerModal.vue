@@ -131,22 +131,22 @@
 </template>
 
 <script setup lang="ts">
-import { fetchProxies, updateProxyProvider } from "@/assembly/proxies";
+import { fetchProxies } from "@/assembly/proxies";
+import { restartCore } from "@/assembly/version";
 import { notifyActionPending, showNotification } from "@/helper/notification";
 import { notifyRequestError } from "@/helper/request-error";
 import {
-  readImportedProvider,
-  serializeProxyProvider,
-  writeImportedProvider,
+  readActiveConfig,
+  writeActiveConfig,
   type ImportedProxy,
 } from "@/helper/proxy-import";
 import { computed, ref, watch } from "vue";
 import * as YAML from "yaml";
 import DialogWrapper from "../common/DialogWrapper.vue";
 
-const IMPORT_PROVIDER = "RillProxy-Imported";
 const modalValue = defineModel<boolean>();
 const nodes = ref<ImportedProxy[]>([]);
+const configDocument = ref<Record<string, unknown>>({});
 const selectedIndex = ref(-1);
 const editor = ref("");
 const isLoading = ref(false);
@@ -173,11 +173,13 @@ const loadProvider = async () => {
   isLoading.value = true;
   errorMessage.value = "";
   try {
-    const parsed = YAML.parse(await readImportedProvider()) as {
-      proxies?: unknown[];
-    } | null;
-    nodes.value = Array.isArray(parsed?.proxies)
-      ? parsed.proxies.filter((node): node is ImportedProxy =>
+    const parsed = YAML.parse(await readActiveConfig()) as Record<
+      string,
+      unknown
+    > | null;
+    configDocument.value = parsed && typeof parsed === "object" ? parsed : {};
+    nodes.value = Array.isArray(configDocument.value.proxies)
+      ? configDocument.value.proxies.filter((node): node is ImportedProxy =>
           Boolean(node && typeof node === "object"),
         )
       : [];
@@ -245,8 +247,9 @@ const saveAll = async () => {
   const notifyKey = notifyActionPending("saveNodes");
   try {
     saveCurrentNode();
-    await writeImportedProvider(serializeProxyProvider(nodes.value));
-    await updateProxyProvider(IMPORT_PROVIDER);
+    configDocument.value.proxies = nodes.value;
+    await writeActiveConfig(YAML.stringify(configDocument.value));
+    await restartCore();
     await fetchProxies();
     modalValue.value = false;
     showNotification({

@@ -209,65 +209,30 @@ export const parseProxyLinks = (input: string): ImportedProxy[] => {
   return proxies;
 };
 
-const yamlScalar = (value: unknown) => {
-  if (value === null || value === undefined) return "null";
-  if (typeof value === "boolean" || typeof value === "number")
-    return String(value);
-  return JSON.stringify(String(value));
-};
-
-const writeYaml = (value: unknown, indent = 0): string[] => {
-  const pad = " ".repeat(indent);
-  if (Array.isArray(value)) {
-    return value.flatMap((item) => {
-      if (item && typeof item === "object") {
-        const lines = writeYaml(item, indent + 2);
-        return [`${pad}- ${lines[0].trimStart()}`, ...lines.slice(1)];
-      }
-      return [`${pad}- ${yamlScalar(item)}`];
-    });
-  }
-  if (value && typeof value === "object") {
-    return Object.entries(value as Record<string, unknown>).flatMap(
-      ([key, item]) => {
-        if (item && typeof item === "object")
-          return [`${pad}${key}:`, ...writeYaml(item, indent + 2)];
-        return [`${pad}${key}: ${yamlScalar(item)}`];
-      },
-    );
-  }
-  return [`${pad}${yamlScalar(value)}`];
-};
-
-export const serializeProxyProvider = (proxies: ImportedProxy[]) =>
-  `${writeYaml({ proxies }).join("\n")}\n`;
-
 export const isClashConfig = (value: string) =>
   /(^|\n)\s*(proxies|proxy-providers|proxy-groups|rules)\s*:/m.test(value);
 
-export const writeImportedProvider = async (payload: string) => {
+const importServerUrl = (pathname: string) => {
   const backend = activeBackend.value;
   if (!backend) throw new Error("No active backend");
   const url = new URL(getUrlFromBackend(backend));
   url.port = "9091";
-  url.pathname = "/provider";
+  url.pathname = pathname;
   url.search = "";
-  const response = await fetch(url, {
-    method: "POST",
+  return url;
+};
+
+export const readActiveConfig = async () => {
+  const response = await fetch(importServerUrl("/config"));
+  if (!response.ok) throw new Error(`Config server HTTP ${response.status}`);
+  return response.text();
+};
+
+export const writeActiveConfig = async (payload: string) => {
+  const response = await fetch(importServerUrl("/config"), {
+    method: "PUT",
     headers: { "Content-Type": "text/yaml" },
     body: payload,
   });
-  if (!response.ok) throw new Error(`Import server HTTP ${response.status}`);
-};
-
-export const readImportedProvider = async () => {
-  const backend = activeBackend.value;
-  if (!backend) throw new Error("No active backend");
-  const url = new URL(getUrlFromBackend(backend));
-  url.port = "9091";
-  url.pathname = "/provider";
-  url.search = "";
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Import server HTTP ${response.status}`);
-  return response.text();
+  if (!response.ok) throw new Error(`Config server HTTP ${response.status}`);
 };

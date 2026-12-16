@@ -52,7 +52,7 @@
 
 3. 选中其中一份配置并重启服务。RillProxy 在运行时副本中合并策略，保留原文件中的节点和策略组。切换列表内的配置时，分流规则保持一致。
 
-启用共享策略的配置会自动包含 `RillProxy-Imported` 节点池。面板中的 V2Ray 链接导入会写入这个节点池，并刷新 `PROXY` 策略组，不会覆盖原有节点或规则。
+面板中的 V2Ray 链接导入和节点管理会直接读写当前选中的 Clash 配置文件中的 `proxies`，保存后重启核心使改动生效。订阅配置单独保存，订阅更新仍由订阅源控制。
 
 共享策略优先直连内网、中国大陆站点和指定的 Apple、Microsoft CDN。Google、命中境外规则的域名以及最终未匹配的流量走 `PROXY`。具体匹配顺序和例外见[策略文件](rillproxy/policies/hotspot.yaml)。
 
@@ -112,7 +112,7 @@ Keep nodes for different regions in separate profiles and manage DNS, sniffing a
 
 3. Select a listed profile and restart the service. RillProxy merges the policy into a runtime copy, preserving the original nodes and groups. Switching between listed profiles keeps the same routing rules.
 
-Profiles using the shared policy automatically include the `RillProxy-Imported` provider. V2Ray links imported from the dashboard are written to that provider and refreshed in the `PROXY` group without replacing the existing nodes or rules.
+V2Ray links imported from the dashboard and node edits are written directly to the `proxies` section of the active Clash profile, then the core restarts to apply the change. Subscription profiles remain separate and are controlled by their subscription source.
 
 The shared policy routes local networks, mainland Chinese sites and selected Apple and Microsoft CDNs directly. Google, domains on the overseas proxy list and unmatched traffic use `PROXY`. See the [policy file](rillproxy/policies/hotspot.yaml) for rule order and exceptions.
 

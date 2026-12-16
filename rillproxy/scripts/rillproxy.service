@@ -304,31 +304,6 @@ prepare_clash() {
     log Info "config ${clash_config}"
   fi
 
-  # Keep the dashboard importer available for every Mihomo profile, including
-  # profiles that are not opted into the shared hotspot policy.
-  local import_yq="$rillproxy_dir/bin/yq" import_file="$rillproxy_dir/clash/rillproxy-import.yaml" import_tmp
-  [ -x "$import_yq" ] || import_yq="yq"
-  if command -v "$import_yq" >/dev/null 2>&1 || [ -x "$import_yq" ]; then
-    [ -f "$import_file" ] || printf 'proxies: []\n' >"$import_file"
-    if ! "$import_yq" -e '."proxy-providers"."RillProxy-Imported"' "$clash_config" >/dev/null 2>&1; then
-      import_tmp=$(mktemp "${clash_config}.import.XXXXXX") || return 1
-      if "$import_yq" '."proxy-providers"."RillProxy-Imported" = {
-          "type": "file",
-          "path": "./rillproxy-import.yaml",
-          "health-check": {"enable": true, "interval": 600, "url": "https://cp.cloudflare.com/generate_204"}
-        } |
-        (."proxy-groups"[] | select(.name == "PROXY") | .use) = (((."use" // []) + ["RillProxy-Imported"]) | unique)' \
-        "$clash_config" >"$import_tmp"; then
-        mv -f "$import_tmp" "$clash_config"
-      else
-        rm -f "$import_tmp"
-        log Warning "Could not add RillProxy-Imported provider to ${clash_config}"
-      fi
-    fi
-  else
-    log Warning "yq is unavailable, dashboard node import needs a shared-policy profile or yq"
-  fi
-
   # ipv6=$(busybox awk '/ipv6:/ { print $2; found=1; exit } END{ if(!found) print "false" }' "${clash_config}" | head -n 1 2>/dev/null)
   # sed -i "s/ipv6=.*/ipv6=\"${ipv6}\"/g" ${settings}
   # sed -i "s/ipv6:.*/ipv6: ${ipv6}/g" "${clash_config}"

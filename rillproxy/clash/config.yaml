@@ -89,8 +89,6 @@ proxy-groups:
   - DIRECT
 - name: 其他手动
   type: select
-  use:
-  - RillProxy-Imported
   proxies:
   - DIRECT
 rule-providers:
@@ -158,14 +156,6 @@ rule-providers:
     proxy: PROXY
     url: https://ruleset.skk.moe/Clash/non_ip/microsoft_cdn.txt
     path: ./ruleset/sukka-microsoft-cdn.txt
-proxy-providers:
-  RillProxy-Imported:
-    type: file
-    path: ./rillproxy-import.yaml
-    health-check:
-      enable: true
-      interval: 600
-      url: https://cp.cloudflare.com/generate_204
 rules:
 - DOMAIN-SUFFIX,agentsmirror.com,DIRECT
 - DOMAIN,ip.uuswduu.de,DIRECT

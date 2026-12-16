@@ -3,7 +3,6 @@ rillproxy/bin/.bin
 rillproxy/clash/README.md
 rillproxy/clash/config.yaml
 rillproxy/clash/config_docs.yaml
-rillproxy/clash/rillproxy-import.yaml
 rillproxy/crontab.cfg
 rillproxy/gid.list.cfg
 rillproxy/hysteria/README.md
