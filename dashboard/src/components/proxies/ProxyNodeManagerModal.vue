@@ -157,6 +157,42 @@ const hasSelection = computed(
   () => selectedIndex.value >= 0 && selectedIndex.value < nodes.value.length,
 );
 
+const replaceNodeReferences = (oldName: string, nextName?: string) => {
+  const groups = configDocument.value["proxy-groups"];
+  if (Array.isArray(groups)) {
+    for (const group of groups) {
+      if (!group || typeof group !== "object") continue;
+      const record = group as Record<string, unknown>;
+      for (const key of ["proxies", "use"]) {
+        if (!Array.isArray(record[key])) continue;
+        const values = (record[key] as unknown[]).map(String);
+        record[key] = [
+          ...new Set(
+            values.flatMap((value) =>
+              value === oldName ? (nextName ? [nextName] : []) : [value],
+            ),
+          ),
+        ];
+        if (key === "proxies" && (record[key] as unknown[]).length === 0) {
+          record[key] = ["DIRECT"];
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(configDocument.value.rules)) {
+    configDocument.value.rules = configDocument.value.rules.map((rule) => {
+      if (typeof rule !== "string") return rule;
+      const parts = rule.split(",");
+      if (parts.at(-1) === oldName) {
+        if (nextName) parts[parts.length - 1] = nextName;
+        else parts[parts.length - 1] = "DIRECT";
+      }
+      return parts.join(",");
+    });
+  }
+};
+
 const selectNode = (index: number) => {
   try {
     saveCurrentNode();
@@ -218,6 +254,8 @@ const deleteNode = () => {
     errorMessage.value = String(error);
     return;
   }
+  const deletedName = nodes.value[selectedIndex.value].name;
+  replaceNodeReferences(deletedName);
   nodes.value.splice(selectedIndex.value, 1);
   selectedIndex.value = Math.min(selectedIndex.value, nodes.value.length - 1);
   editor.value =
@@ -235,6 +273,10 @@ const saveCurrentNode = () => {
   const node = parsed as ImportedProxy;
   if (!String(node.name || "").trim() || !String(node.type || "").trim()) {
     throw new Error("Node name and type are required");
+  }
+  const previousName = nodes.value[selectedIndex.value].name;
+  if (previousName !== node.name) {
+    replaceNodeReferences(previousName, node.name);
   }
   nodes.value[selectedIndex.value] = node;
   return true;
