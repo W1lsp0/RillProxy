@@ -1,3 +1,6 @@
+#### Changelog v0.5.4 - 16-12-26
+- Ship the complete default Clash policy with country groups and an empty local import provider so fresh installs include routing rules.
+
 #### Changelog v0.5.3 - 16-12-26
 - Preserve XHTTP path, host, mode and XMUX concurrency when importing VLESS links.
 
