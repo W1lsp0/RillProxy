@@ -30,6 +30,20 @@ else
   ui_print "— Magisk version: $MAGISK_VER ($MAGISK_VER_CODE)"
 fi
 
+has_clash_profile() {
+  profile_dir="$1/clash"
+  for profile in "$profile_dir"/*.yaml "$profile_dir"/*.yml; do
+    [ -f "$profile" ] || continue
+    case "$(basename "$profile")" in
+      config.yaml|config_docs.yaml) continue ;;
+    esac
+    if grep -q '^rules:' "$profile" && grep -q '^proxy-groups:' "$profile"; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Set up service directory and clean old installations
 mkdir -p "${service_dir}"
 
@@ -58,9 +72,15 @@ if [ -d "/data/adb/rillproxy" ]; then
   # Recover from the previous installer backup when an overwrite install has
   # already left the live profile directory empty. This makes the next update
   # self-healing instead of requiring a manual copy on the device.
-  previous_backup=$(ls -dt /data/adb/rillproxy-backup.* 2>/dev/null | grep -Fxv "$temp_dir" | head -n 1)
-  if ! ls /data/adb/rillproxy/clash/*.y*ml >/dev/null 2>&1 &&
-     [ -n "$previous_backup" ] && ls "$previous_backup/clash/"*.y*ml >/dev/null 2>&1; then
+  previous_backup=""
+  for candidate in $(ls -dt /data/adb/rillproxy-backup.* 2>/dev/null); do
+    [ "$candidate" = "$temp_dir" ] && continue
+    if has_clash_profile "$candidate"; then
+      previous_backup="$candidate"
+      break
+    fi
+  done
+  if ! has_clash_profile /data/adb/rillproxy && [ -n "$previous_backup" ]; then
     ui_print "— Recovering profiles from $previous_backup"
     for item in settings.ini hotspot.list ap.list.cfg gid.list.cfg package.list.cfg crontab.cfg; do
       [ -e "$previous_backup/$item" ] && cp -a "$previous_backup/$item" "$temp_dir/"
@@ -241,7 +261,7 @@ if [ "${backup_rillproxy}" = "true" ]; then
 
   # A profile is the user's primary data. Refuse to finish silently if the
   # backup contained profiles but the restored directory is empty.
-  if ls "$temp_dir/clash/"*.y*ml >/dev/null 2>&1 && ! ls /data/adb/rillproxy/clash/*.y*ml >/dev/null 2>&1; then
+  if has_clash_profile "$temp_dir" && ! has_clash_profile /data/adb/rillproxy; then
     abort "Configuration restore failed. Backup: $temp_dir"
   fi
 
