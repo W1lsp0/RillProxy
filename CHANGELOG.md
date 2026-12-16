@@ -1,3 +1,6 @@
+#### Changelog v0.5.0 - 16-12-26
+- Fix VMess and other proxy-link imports returning resource not found. Automatically add the RillProxy-Imported provider to every Clash profile and expose a clear restart message when a provider is missing.
+
 #### Changelog v0.4.9 - 15-12-26
 - Recover profiles, settings and node configurations from the previous installer backup when an overwrite upgrade finds an empty profile directory. Keep the visible proxy-page import entry.
 
