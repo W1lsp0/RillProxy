@@ -1,3 +1,6 @@
+#### Changelog v0.5.2 - 16-12-26
+- Rename the manual profile to manual.yaml, keep ALONG.yaml as a separate subscription profile, remove stale upgrade backups, and ship a default Clash profile with the complete routing rules instead of an empty template.
+
 #### Changelog v0.5.1 - 16-12-26
 - Fix upgrade recovery selecting config_docs.yaml or empty templates. Restore only real profiles containing rules and proxy-groups. Reorganize the connected phone into 手动节点.yaml with country groups and a separate ALONG.yaml subscription profile.
 
