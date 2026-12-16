@@ -198,7 +198,11 @@ const handleImportLinks = async () => {
     await updateProxyProvider(IMPORT_PROVIDER);
     finish(notifyKey);
   } catch (e) {
-    notifyRequestError(e, notifyKey);
+    if (String(e).toLowerCase().includes("resource not found")) {
+      showNotification({ content: "importProxyProviderMissing", type: "alert-error" });
+    } else {
+      notifyRequestError(e, notifyKey);
+    }
   } finally {
     isUpdating.value = false;
   }
