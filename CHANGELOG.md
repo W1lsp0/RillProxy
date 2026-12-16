@@ -1,3 +1,6 @@
+#### Changelog v0.5.5 - 16-12-26
+- Add local imported-node management with edit, delete, reorder, and save support.
+
 #### Changelog v0.5.4 - 16-12-26
 - Ship the complete default Clash policy with country groups and an empty local import provider so fresh installs include routing rules.
 
