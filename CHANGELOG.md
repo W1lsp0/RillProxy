@@ -1,3 +1,6 @@
+#### Changelog v0.5.6 - 16-12-26
+- Manage manual nodes directly in the active Clash profile and remove the unused RillProxy-Imported provider.
+
 #### Changelog v0.5.5 - 16-12-26
 - Add local imported-node management with edit, delete, reorder, and save support.
 
