@@ -1,3 +1,6 @@
+#### Changelog v0.5.1 - 16-12-26
+- Fix upgrade recovery selecting config_docs.yaml or empty templates. Restore only real profiles containing rules and proxy-groups. Reorganize the connected phone into 手动节点.yaml with country groups and a separate ALONG.yaml subscription profile.
+
 #### Changelog v0.5.0 - 16-12-26
 - Fix VMess and other proxy-link imports returning resource not found. Automatically add the RillProxy-Imported provider to every Clash profile and expose a clear restart message when a provider is missing.
 
