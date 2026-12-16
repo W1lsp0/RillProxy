@@ -32,7 +32,7 @@
 推荐使用 **Mihomo（`clash`）+ `enhance` + IPv6**。你需要一台已 Root 的 Android 手机和自己的节点配置。项目不提供节点或订阅。
 
 1. **安装模块。** 先备份已有配置。若旧代理模块仍在运行，停用并重启手机。用 Magisk、KernelSU 或 APatch 安装 [构建生成的模块 ZIP](#build)。按安装提示选择下载 Mihomo、`yq` 和 `curl`，也可以自行准备。安装完成后重启。
-2. **放入配置。** 停止代理服务，把可用的 Mihomo YAML 放进 `/data/adb/rillproxy/clash/`。如果想让多个配置共用项目的分流规则，继续完成下面的[共享策略设置](#启用共享策略)。
+2. **放入配置。** 停止代理服务，把可用的 Mihomo YAML 放进 `/data/adb/rillproxy/clash/`。安装包自带的 `config.yaml` 已包含默认分流规则和空的 `PROXY` 组，可以直接添加节点后使用。如果想让多个配置共用项目的分流规则，继续完成下面的[共享策略设置](#启用共享策略)。
 3. **启动代理。** 在支持 KernelSU WebUI 接口的管理器中打开 RillProxy。点击顶部的 **RillProxy 或当前配置名**，选择核心、配置文件和网络模式，保存并启动服务。保存设置会重启正在运行的服务。
 4. **连接设备。** 点击面板顶部的 **热点**，或在 Android 系统设置中开启 Wi-Fi 热点或 USB 共享。用另一台设备连接并访问网站，在面板的 **连接** 页查看命中的规则和实际出口。
 
@@ -92,7 +92,7 @@ A tablet on your phone's hotspot can reach local devices directly while a laptop
 The recommended setup is **Mihomo (`clash`) + `enhance` + IPv6**. Bring a rooted Android phone and a working proxy profile. The project does not supply proxy servers or subscriptions.
 
 1. **Install the module.** Back up your configuration. If another transparent proxy module is active, disable it and reboot. Install the [built module ZIP](#build) through Magisk, KernelSU or APatch. Select Mihomo, `yq` and `curl` when prompted, or supply the binaries yourself. Reboot after installation.
-2. **Add a profile.** Stop the proxy service and put your Mihomo YAML file in `/data/adb/rillproxy/clash/`. To apply the same routing rules to several profiles, follow the [shared policy setup](#enable-the-shared-policy) below.
+2. **Add a profile.** Stop the proxy service and put your Mihomo YAML file in `/data/adb/rillproxy/clash/`. The bundled `config.yaml` already contains the default routing rules and an empty `PROXY` group, so you can add nodes and use it immediately. To apply the same routing rules to several profiles, follow the [shared policy setup](#enable-the-shared-policy) below.
 3. **Start the proxy.** Open RillProxy in a manager that supports the KernelSU WebUI interface. Tap **RillProxy or the current profile name** at the top. Select the core, profile and network mode, save, then start the service. Saving changes restarts a running service.
 4. **Connect a client.** Tap **Hotspot** in the dashboard or enable Wi-Fi or USB tethering in Android settings. Open a site on a connected device and check **Connections** to see which rule and route it used.
 
