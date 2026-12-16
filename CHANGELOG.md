@@ -1,3 +1,6 @@
+#### Changelog v0.5.7 - 16-12-26
+- Keep proxy groups and rules valid when deleting or renaming nodes in the manual configuration.
+
 #### Changelog v0.5.6 - 16-12-26
 - Manage manual nodes directly in the active Clash profile and remove the unused RillProxy-Imported provider.
 
