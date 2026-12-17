@@ -5,4 +5,8 @@ base=/data/adb/rillproxy
 # Most installations do not use this feature. Avoid loading the full settings for each event.
 grep -Eq "^enable_network_service_control=[\"']?true" "$base/settings.ini" || exit 0
 sleep 1
-exec "$base/scripts/rillproxy.control" network > "$base/run/netswitch.log" 2>&1
+log_target=/dev/null
+if grep -Eq "^inotify_log_enabled=[\"']?true" "$base/settings.ini" 2>/dev/null; then
+  log_target="$base/run/netswitch.log"
+fi
+exec "$base/scripts/rillproxy.control" network > "$log_target" 2>&1

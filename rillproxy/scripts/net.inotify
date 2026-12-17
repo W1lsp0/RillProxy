@@ -1,3 +1,7 @@
 #!/system/bin/sh
 [ "$1" = w ] && [ -s /data/adb/rillproxy/run/rillproxy.pid ] || exit 0
-exec "${0%/*}/rillproxy.control" addresses > /data/adb/rillproxy/run/net.log 2>&1
+log_target=/dev/null
+if grep -Eq "^inotify_log_enabled=[\"']?true" /data/adb/rillproxy/settings.ini 2>/dev/null; then
+  log_target=/data/adb/rillproxy/run/net.log
+fi
+exec "${0%/*}/rillproxy.control" addresses > "$log_target" 2>&1

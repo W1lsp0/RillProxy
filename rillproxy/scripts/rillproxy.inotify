@@ -5,4 +5,8 @@ case "$1" in
   n) action=stop ;;
   *) exit 0 ;;
 esac
-exec "${0%/*}/rillproxy.control" "$action" > /data/adb/rillproxy/run/inotify.log 2>&1
+log_target=/dev/null
+if grep -Eq "^inotify_log_enabled=[\"']?true" /data/adb/rillproxy/settings.ini 2>/dev/null; then
+  log_target=/data/adb/rillproxy/run/inotify.log
+fi
+exec "${0%/*}/rillproxy.control" "$action" > "$log_target" 2>&1
