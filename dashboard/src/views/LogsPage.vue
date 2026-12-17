@@ -28,6 +28,7 @@
 
 <script setup lang="ts">
 import { initLogsPreservingHistory, logs, stopLogs } from '@/assembly/logs'
+import { core, Core } from '@/assembly/backend'
 import VirtualScroller from '@/components/common/VirtualScroller.vue'
 import LogsCtrl from '@/components/controls/LogsCtrl.tsx'
 import LogsCard from '@/components/logs/LogsCard.vue'
@@ -42,7 +43,7 @@ import { activeBackend } from '@/store/setup'
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 
 const syncLogSubscription = () => {
-  if (activeBackend.value) {
+  if (activeBackend.value && core.value !== Core.Unknown) {
     // Keep log history when the page is revisited, while avoiding a
     // connection when the backend is unavailable.
     initLogsPreservingHistory()
@@ -53,7 +54,7 @@ const syncLogSubscription = () => {
 
 onMounted(syncLogSubscription)
 onUnmounted(() => stopLogs(false))
-watch(activeBackend, syncLogSubscription)
+watch([activeBackend, core], syncLogSubscription)
 
 const isLogTable = computed(() => logDisplayStyle.value === LIST_DISPLAY_STYLE.TABLE)
 const { padding } = usePaddingForViews({
