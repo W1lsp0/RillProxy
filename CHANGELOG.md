@@ -1,3 +1,6 @@
+#### Changelog v0.5.9 - 17-12-26
+- 固定 RillProxy 设置结构，移除旧面板升级与设置自定义入口，优化搜索和本地服务设置。
+
 #### Changelog v0.5.8 - 17-12-26
 - Redesign the RillProxy panel, remove upstream dashboard controls, and update the bundled WebUI.
 
