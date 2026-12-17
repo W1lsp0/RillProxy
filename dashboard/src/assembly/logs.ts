@@ -92,6 +92,9 @@ const initLogsInternal = (clear: boolean) => {
 
   cancel = () => {
     stopWatch()
+    // Commit the throttled tail before disconnecting so leaving the page does
+    // not silently drop the last half-second of log records.
+    flush.flush()
     flush.cancel()
     subscription.close()
   }
