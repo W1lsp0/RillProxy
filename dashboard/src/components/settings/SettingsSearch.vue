@@ -91,7 +91,6 @@
 </template>
 
 <script setup lang="ts">
-import { isSettingRendered } from '@/helper/settings'
 import {
   SETTINGS_CATEGORIES,
   SETTINGS_MENU_LABELS,
@@ -152,12 +151,7 @@ const matches = computed<SearchResult[]>(() => {
   )
 })
 
-const visibleResults = computed(() =>
-  matches.value.filter(
-    ({ category, item, anchorKey }) =>
-      isSettingRendered(anchorKey),
-  ),
-)
+const visibleResults = computed(() => matches.value)
 const close = () => {
   focused.value = false
   activeIndex.value = -1

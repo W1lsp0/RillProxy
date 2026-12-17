@@ -206,14 +206,17 @@
           {{ $t('noVisibleSettingsCategories') }}
         </div>
 
-        <div
+        <template
           v-for="category in allCategoryComponents"
-          v-show="activeCategory?.key === category.key"
           :key="category.key"
-          :data-category-key="category.key"
         >
-          <component :is="category.component" />
-        </div>
+          <div
+            v-if="activeCategory?.key === category.key"
+            :data-category-key="category.key"
+          >
+            <component :is="category.component" />
+          </div>
+        </template>
       </main>
     </div>
 

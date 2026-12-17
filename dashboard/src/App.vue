@@ -2,13 +2,8 @@
 import './assembly/session'
 import ModuleBar from './ModuleBar.vue'
 import { localProfile } from './module'
-import './store/conn-history'
-import { computed, ref, type Ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, type Ref, watch } from 'vue'
 import { RouterView } from 'vue-router'
-import BackendConnectionError from './components/common/BackendConnectionError.vue'
-import BackendSwitchToast from './components/common/BackendSwitchToast.vue'
-import BackendManager from './components/settings/backend/BackendManager.vue'
-import UpdateConfigModal from './components/settings/backend/UpdateConfigModal.vue'
 import { useAppearanceVars } from './composables/use-appearance-vars'
 import { useOverscrollLock } from './composables/use-overscroll-lock'
 import { useThemeColor } from './composables/use-theme-color'
@@ -19,6 +14,21 @@ import { EMOJIS, FONTS } from './constant'
 import { backgroundImage } from './helper/indexeddb'
 import { initNotification } from './helper/notification'
 import { emoji, font, theme } from './store/settings'
+
+// Browser-only backend controls are not part of the module runtime. Keep them
+// out of the initial module bundle and load them only when that mode is active.
+const BackendConnectionError = defineAsyncComponent(
+  () => import('./components/common/BackendConnectionError.vue'),
+)
+const BackendSwitchToast = defineAsyncComponent(
+  () => import('./components/common/BackendSwitchToast.vue'),
+)
+const BackendManager = defineAsyncComponent(
+  () => import('./components/settings/backend/BackendManager.vue'),
+)
+const UpdateConfigModal = defineAsyncComponent(
+  () => import('./components/settings/backend/UpdateConfigModal.vue'),
+)
 
 const app = ref<HTMLElement>()
 const toast = ref<HTMLElement>()
@@ -89,9 +99,12 @@ useKeyboard()
       </div>
     </div>
     <BackendSwitchToast v-if="!localProfile" />
-    <BackendConnectionError />
+    <BackendConnectionError v-if="!localProfile" />
     <BackendManager v-if="!localProfile" />
-    <UpdateConfigModal v-model="showUpdateConfigModal" />
+    <UpdateConfigModal
+      v-if="!localProfile && showUpdateConfigModal"
+      v-model="showUpdateConfigModal"
+    />
     <ConfirmDialogHost />
     <div
       ref="toast"
