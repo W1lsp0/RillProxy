@@ -10,8 +10,8 @@ let pendingFetch: Promise<void> | undefined
 export const fetchRules = () => {
   if (pendingFetch) return pendingFetch
 
-  const request = driver()
-    .rules.fetch()
+  const request = Promise.resolve()
+    .then(() => driver().rules.fetch())
     .then((payload) => {
       rules.value = payload.rules
       ruleProviderList.value = payload.providers
