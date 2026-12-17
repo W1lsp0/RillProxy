@@ -169,6 +169,23 @@ rillproxy_check_bin() {
   log Info "${version_output}"
 }
 
+# Always serve the WebUI bundled with RillProxy. Older installs may still have
+# an upstream dashboard under the profile directory, so replace that directory
+# before starting the core instead of relying on the profile's old contents.
+sync_bundled_webui() {
+  local bundled="/data/adb/modules/rillproxy/webroot"
+  local target="${rillproxy_dir}/clash/dashboard"
+  local staging="${rillproxy_dir}/clash/.dashboard.rillproxy"
+
+  [ -f "${bundled}/index.html" ] || return 0
+  rm -rf "${staging}"
+  mkdir -p "${staging}" || return 1
+  cp -a "${bundled}/." "${staging}/" || return 1
+  rm -rf "${target}"
+  mv "${staging}" "${target}" || return 1
+  log Info "RillProxy WebUI synced"
+}
+
 # create_tun_link() {
   # mkdir -p /dev/net
   # [ ! -L /dev/net/tun ] && ln -s /dev/tun /dev/net/tun
@@ -721,6 +738,10 @@ start_rillproxy() {
   fi
 
   # Check permissions, check for bin existence, delete old logs, create a TUN if necessary, run rillproxy, and wait for 1 second
+  sync_bundled_webui || {
+    log Error "Failed to sync bundled RillProxy WebUI"
+    exit 1
+  }
   rillproxy_permission
   rillproxy_check_bin
   rillproxy_check_logs

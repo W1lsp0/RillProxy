@@ -313,6 +313,16 @@ fi
 
 unzip -o "$ZIPFILE" 'webroot/*' -d "$MODPATH" >&2
 
+# The Clash API serves external-ui relative to the active profile directory.
+# Copy the bundled RillProxy UI there so upgrades cannot leave an old upstream
+# dashboard behind after the profile backup is restored.
+if [ -f "$MODPATH/webroot/index.html" ]; then
+  webui_target="/data/adb/rillproxy/clash/dashboard"
+  rm -rf "$webui_target"
+  mkdir -p "$webui_target" || abort "WebUI directory creation failed"
+  cp -a "$MODPATH/webroot/." "$webui_target/" || abort "WebUI restore failed"
+fi
+
 # Clean up temporary files
 ui_print "— Cleaning up leftover files"
 rm -rf /data/adb/rillproxy/bin/.bin $MODPATH/rillproxy $MODPATH/rillproxyctl $MODPATH/rillproxy_service.sh

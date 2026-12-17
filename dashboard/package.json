@@ -1,6 +1,6 @@
 {
   "name": "rillproxy-webui",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "description": "RillProxy local proxy gateway WebUI",
   "license": "MIT",
   "type": "module",
