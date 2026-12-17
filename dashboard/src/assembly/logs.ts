@@ -49,8 +49,8 @@ const createSourceIPMatchers = () => {
 
 let cancel: (() => void) | undefined
 
-export const initLogs = () => {
-  stopLogs()
+const initLogsInternal = (clear: boolean) => {
+  stopLogs(clear)
 
   let seq = 1
   let pending: LogWithSeq[] = []
@@ -97,8 +97,12 @@ export const initLogs = () => {
   }
 }
 
-export const stopLogs = () => {
+export const initLogs = () => initLogsInternal(true)
+
+export const initLogsPreservingHistory = () => initLogsInternal(false)
+
+export const stopLogs = (clear = true) => {
   cancel?.()
   cancel = undefined
-  logs.value = []
+  if (clear) logs.value = []
 }

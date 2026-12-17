@@ -5,7 +5,7 @@ import { fetchConfigs } from './config'
 import { initConnections, stopConnections } from './connections'
 import { fetchDaeRuntime } from './dae'
 import { driver } from './driver'
-import { initLogs, stopLogs } from './logs'
+import { stopLogs } from './logs'
 import { initSatistic, stopSatistic } from './overview'
 import { fetchProxies } from './proxies'
 import { fetchRules } from './rules'
@@ -62,7 +62,6 @@ export const startBackendSession = async () => {
   fetchProxies()
   fetchRules()
   initConnections()
-  initLogs()
   initSatistic()
   initEvents()
 

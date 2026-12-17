@@ -27,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { logs } from '@/assembly/logs'
+import { initLogsPreservingHistory, logs, stopLogs } from '@/assembly/logs'
 import VirtualScroller from '@/components/common/VirtualScroller.vue'
 import LogsCtrl from '@/components/controls/LogsCtrl.tsx'
 import LogsCard from '@/components/logs/LogsCard.vue'
@@ -38,7 +38,22 @@ import { toSearchRegex } from '@/helper/search'
 import { logFilter, logFilterEnabled, logFilterRegex, logTypeFilter } from '@/store/logs'
 import { logDisplayStyle } from '@/store/settings'
 import type { LogWithSeq } from '@/types'
-import { computed } from 'vue'
+import { activeBackend } from '@/store/setup'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
+
+const syncLogSubscription = () => {
+  if (activeBackend.value) {
+    // Keep log history when the page is revisited, while avoiding a
+    // connection when the backend is unavailable.
+    initLogsPreservingHistory()
+  } else {
+    stopLogs(false)
+  }
+}
+
+onMounted(syncLogSubscription)
+onUnmounted(() => stopLogs(false))
+watch(activeBackend, syncLogSubscription)
 
 const isLogTable = computed(() => logDisplayStyle.value === LIST_DISPLAY_STYLE.TABLE)
 const { padding } = usePaddingForViews({
