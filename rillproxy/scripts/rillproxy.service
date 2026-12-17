@@ -178,7 +178,7 @@ sync_bundled_webui() {
   local staging="${rillproxy_dir}/clash/.dashboard.rillproxy"
 
   [ -f "${bundled}/index.html" ] || return 0
-  if [ -f "${target}/index.html" ] && cmp -s "${bundled}/index.html" "${target}/index.html"; then
+  if [ -f "${target}/index.html" ] && busybox cmp -s "${bundled}/index.html" "${target}/index.html"; then
     return 0
   fi
   rm -rf "${staging}"
