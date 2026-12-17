@@ -15,6 +15,7 @@ const EVENT_DEBOUNCE = 400
 
 let events: { close: () => void } | undefined
 let refreshTimer: ReturnType<typeof setTimeout> | undefined
+let sessionGeneration = 0
 
 const scheduleRefresh = () => {
   clearTimeout(refreshTimer)
@@ -45,6 +46,8 @@ const initEvents = () => {
 }
 
 export const startBackendSession = async () => {
+  const generation = ++sessionGeneration
+
   stopConnections()
   stopLogs()
   stopSatistic()
@@ -58,6 +61,10 @@ export const startBackendSession = async () => {
 
   await probeActiveBackend().catch(() => {})
 
+  // A backend switch can happen while probing. Do not attach streams for a
+  // session that has already been superseded by a newer one.
+  if (generation !== sessionGeneration || !activeBackend.value) return
+
   fetchConfigs()
   fetchProxies()
   fetchRules()
@@ -65,7 +72,7 @@ export const startBackendSession = async () => {
   initSatistic()
   initEvents()
 
-  if (activeBackend.value.type === 'dae') {
+  if (generation === sessionGeneration && activeBackend.value.type === 'dae') {
     fetchDaeRuntime().catch(() => {})
   }
 }
