@@ -25,15 +25,11 @@ const isForkCoreOverride = computed(() => isNonMihomoCore.value && displayAllFea
 export const showDisplayAllFeatures = computed(() => !!activeBackend.value && isNonMihomoCore.value)
 
 export type Cap =
-  | 'coreUpgrade'
   | 'coreRestart'
-  | 'dashboardUpgrade'
   | 'reloadConfigs'
   | 'updateConfigs'
   | 'updateGeoDatabase'
-  | 'syncSettings'
   | 'independentLatency'
-  | 'coreUpdateCheck'
   | 'configPatch'
   | 'traceLogLevel'
   | 'silentLogLevel'
@@ -59,7 +55,6 @@ export type Cap =
   | 'datapath'
   | 'runtimeSettings'
   | 'geodataSettings'
-  | 'configSources'
   | 'configCreate'
   | 'configEdit'
   | 'entryManage'
@@ -74,15 +69,11 @@ const clashCaps = computed<Caps>(() => {
   const mihomoOrForkCore = mihomo || isForkCoreOverride.value
 
   return {
-    coreUpgrade: mihomoOrForkCore,
     coreRestart: mihomoOrForkCore,
-    dashboardUpgrade: mihomoOrForkCore,
     reloadConfigs: mihomoOrForkCore,
     updateConfigs: mihomoOrForkCore,
     updateGeoDatabase: mihomoOrForkCore,
-    syncSettings: mihomoOrForkCore,
     independentLatency: mihomoOrForkCore,
-    coreUpdateCheck: mihomo,
     configPatch: mihomo,
 
     traceLogLevel: honk,
@@ -134,7 +125,6 @@ const daeCaps = computed<Caps>(() => {
     runtimeSettings: resources?.runtime_settings?.available === true,
     geodataSettings:
       resources?.geodata?.configurable_sources === true && settingFields.includes('geodata'),
-    configSources: resources?.config?.available === true,
     configEdit: resources?.config?.writable === true,
     configCreate: resources?.config?.writable === true && resources?.config?.create === true,
     entryManage: resources?.nodes?.can_manage === true || resources?.providers?.can_manage === true,

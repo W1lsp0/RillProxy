@@ -20,8 +20,6 @@ import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
   ArrowPathRoundedSquareIcon,
-  ArrowUpCircleIcon,
-  DocumentTextIcon,
   PencilSquareIcon,
   TrashIcon,
 } from '@heroicons/vue/24/outline'
@@ -38,9 +36,7 @@ export type BackendAction = {
   run: () => void
 }
 
-export const showUpgradeCoreModal = ref(false)
 export const showUpdateConfigModal = ref(false)
-export const showDaeConfigModal = ref(false)
 
 const reloadAll = () => {
   fetchConfigs()
@@ -92,17 +88,6 @@ export const backendActions = computed<BackendAction[]>(() => {
   if (!activeBackend.value) return []
 
   const actions: BackendAction[] = []
-
-  if (can('coreUpgrade') && !activeBackend.value?.disableUpgradeCore) {
-    actions.push({
-      key: k.upgradeCore,
-      label: 'upgradeCore',
-      icon: ArrowUpCircleIcon,
-      running: false,
-      opensModal: true,
-      run: () => (showUpgradeCoreModal.value = true),
-    })
-  }
 
   if (can('coreRestart')) {
     actions.push({
@@ -184,17 +169,6 @@ export const backendActions = computed<BackendAction[]>(() => {
       running: isFakeIPFlushing.value,
       opensModal: false,
       run: () => runOnce('flushFakeIP', isFakeIPFlushing, flushFakeIP, 'flushFakeIPSuccess'),
-    })
-  }
-
-  if (can('configSources')) {
-    actions.push({
-      key: k.daeConfigSources,
-      label: 'daeConfigSources',
-      icon: DocumentTextIcon,
-      running: false,
-      opensModal: true,
-      run: () => (showDaeConfigModal.value = true),
     })
   }
 

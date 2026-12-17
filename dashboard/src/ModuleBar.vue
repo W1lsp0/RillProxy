@@ -1,22 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import {
-  ArrowPathIcon,
-  ChevronDownIcon,
-  PowerIcon,
-  XMarkIcon,
-} from "@heroicons/vue/24/outline";
+  Activity,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  Network,
+  Power,
+  RefreshCw,
+  Router,
+  Wifi,
+  X,
+} from "@lucide/vue";
 import { encode, localProfile, run } from "./module";
 import { backendProbe } from "./assembly/version";
-
+import { activeFile, openModuleControl } from "./module-controls";
 import HotspotControl from "./HotspotControl.vue";
+
 const hotspot = ref<InstanceType<typeof HotspotControl>>();
-const profile = localProfile!;
+const profile = localProfile ?? {};
 const running = Number(profile.pid) > 0;
-const busy = ref(false),
-  error = ref(profile.error || "");
+const busy = ref(false);
+const error = ref(profile.error || "");
 const dialog = ref<HTMLDialogElement>();
-const section = ref("服务配置");
+const section = ref<"服务配置" | "应用分流">("服务配置");
+const openSections = reactive({ network: true, wifi: true, schedule: true });
 const cores: Record<string, string> = {
   clash: "Mihomo / Clash",
   "sing-box": "sing-box",
@@ -24,66 +33,69 @@ const cores: Record<string, string> = {
   v2fly: "V2Fly",
   hysteria: "Hysteria",
 };
-const modes = computed(() =>
-  ["xray", "v2fly"].includes(form.core)
-    ? ["tproxy"]
-    : form.core === "hysteria"
-      ? ["tproxy", "redirect", "enhance"]
-      : ["tproxy", "redirect", "enhance", "mixed", "tun"],
-);
 const form = reactive<Record<string, string>>({
-  core: profile.core,
-  mode: profile.mode,
-  network: profile.network,
-  ipv6: profile.ipv6,
+  core: profile.core || "clash",
+  mode: profile.mode || "enhance",
+  network: profile.network || "false",
+  ipv6: profile.ipv6 || "false",
   file: "",
 });
 const files = ref<Record<string, { files: string[]; selected: string }>>({});
-const activeFile = computed(() => files.value[profile.core]?.selected);
-const search = ref(""),
-  packages = ref<string[]>([]),
-  marked = ref(new Set<string>());
+const search = ref("");
+const packages = ref<string[]>([]);
+const marked = ref(new Set<string>());
 const filter = ref(
   profile.filter?.startsWith("white") ? "whitelist" : "blacklist",
 );
-const shown = computed(() =>
-  packages.value.filter((p) =>
-    p.toLowerCase().includes(search.value.toLowerCase()),
-  ),
-);
-const switches: Record<string, string> = {
-  ipv6: "IPv6 支持",
-  network: "Wi-Fi 自动启停",
+const wifiSwitches: Record<string, string> = {
+  network: "启用 Wi-Fi 自动启停",
   use_module_on_wifi: "连接 Wi-Fi 时启用",
   use_module_on_wifi_disconnect: "断开 Wi-Fi 时启用",
   use_ssid_matching: "匹配 Wi-Fi 名单",
   inotify_log_enabled: "网络切换日志",
+};
+const scheduleSwitches: Record<string, string> = {
   run_crontab: "定时任务与规则检查",
   update_geo: "更新独立 Geo 数据库",
   update_subscription: "更新订阅",
 };
+
+const modes = () =>
+  ["xray", "v2fly"].includes(form.core)
+    ? ["tproxy"]
+    : form.core === "hysteria"
+      ? ["tproxy", "redirect", "enhance"]
+      : ["tproxy", "redirect", "enhance", "mixed", "tun"];
+
+const shown = () =>
+  packages.value.filter((p) =>
+    p.toLowerCase().includes(search.value.toLowerCase()),
+  );
+
 function selectCore() {
   form.file = files.value[form.core]?.selected || "";
-  if (!modes.value.includes(form.mode)) form.mode = modes.value[0];
+  activeFile.value = form.file;
+  if (!modes().includes(form.mode)) form.mode = modes()[0];
 }
+
 async function load() {
   try {
     const opts = JSON.parse(await run("options"));
-    for (const key in cores) files.value[key] = opts[key];
-    for (const key in opts)
+    for (const key in cores)
+      files.value[key] = opts[key] || { files: [], selected: "" };
+    for (const key in opts) {
       if (typeof opts[key] === "string") form[key] = opts[key];
-    form.ssids = opts.ssids.join("\n");
+    }
+    form.ssids = Array.isArray(opts.ssids) ? opts.ssids.join("\n") : "";
     selectCore();
   } catch (e) {
     error.value = String(e);
   }
 }
-onMounted(async () => {
-  await load();
-  if (!running || !Number(profile.port)) dialog.value?.showModal();
-});
+
 async function openApps() {
   section.value = "应用分流";
+  openDialog();
   if (packages.value.length) return;
   try {
     const apps = new Set<string>();
@@ -102,7 +114,40 @@ async function openApps() {
     error.value = String(e);
   }
 }
+
 const pending = ref("");
+function openDialog() {
+  if (!dialog.value?.open) dialog.value?.showModal();
+}
+function requestRestart() {
+  if (busy.value) return;
+  if (!running) {
+    openDialog();
+    return;
+  }
+  pending.value = "restart";
+  openDialog();
+}
+function openControl(target: Parameters<typeof openModuleControl.trigger>[0]) {
+  if (target === "hotspot") {
+    hotspot.value?.open();
+    return;
+  }
+  if (target === "restart") {
+    requestRestart();
+    return;
+  }
+  if (target === "apps") {
+    void openApps();
+    return;
+  }
+  section.value = "服务配置";
+  if (target === "network") openSections.network = true;
+  if (target === "wifi") openSections.wifi = true;
+  if (target === "schedule") openSections.schedule = true;
+  openDialog();
+}
+
 function save() {
   if (section.value === "应用分流") {
     if (!marked.value.size && filter.value === "whitelist") {
@@ -120,6 +165,7 @@ function save() {
       encode({ ...form, ssids: form.ssids.split("\n").filter(Boolean) });
   }
 }
+
 async function execute(command: string) {
   if (busy.value) return;
   pending.value = "";
@@ -134,6 +180,13 @@ async function execute(command: string) {
     if (!dialog.value?.open) dialog.value?.showModal();
   }
 }
+
+const stopOpenControl = openModuleControl.on(openControl);
+onMounted(async () => {
+  await load();
+  if (!running || !Number(profile.port)) openDialog();
+});
+onBeforeUnmount(stopOpenControl);
 </script>
 
 <template>
@@ -144,37 +197,36 @@ async function execute(command: string) {
     <button
       id="rp-open"
       class="flex min-w-0 flex-1 items-center gap-2 text-left"
-      @click="dialog?.showModal()"
+      @click="openDialog"
     >
-      <span
-        class="size-2 shrink-0 rounded-full"
-        :class="running ? 'bg-success' : 'bg-base-content/30'"
+      <Activity
+        class="size-4 shrink-0"
+        :class="running ? 'text-success' : 'text-base-content/35'"
       />
       <span class="min-w-0">
         <strong class="block text-sm">RillProxy</strong>
-        <span class="text-base-content/60 block truncate text-xs">{{
-          busy
-            ? "正在操作…"
-            : !running
-              ? "已停止 · 点击管理"
-              : backendProbe?.status === "failed"
-                ? "连接失败 · 点击检查配置"
-                : activeFile || profile.core
-        }}</span>
+        <span class="text-base-content/60 block truncate text-xs">
+          {{
+            busy
+              ? "正在操作…"
+              : !running
+                ? "已停止 · 点击管理"
+                : backendProbe?.status === "failed"
+                  ? "服务运行中 · 控制接口连接失败"
+                  : activeFile || profile.core
+          }}
+        </span>
       </span>
-      <ChevronDownIcon class="size-4 shrink-0" />
+      <ChevronDown class="size-4 shrink-0" />
     </button>
     <HotspotControl ref="hotspot" />
     <button
       class="btn btn-ghost btn-sm btn-square"
       aria-label="重启服务"
       :disabled="busy || !running"
-      @click="
-        pending = 'restart';
-        dialog?.showModal();
-      "
+      @click="requestRestart"
     >
-      <ArrowPathIcon class="size-5" />
+      <RefreshCw class="size-5" />
     </button>
     <button
       id="rp-power"
@@ -182,11 +234,11 @@ async function execute(command: string) {
       :disabled="busy"
       @click="
         running
-          ? ((pending = 'stop'), dialog?.showModal())
+          ? ((pending = 'stop'), openDialog())
           : execute(profile.stale === 'true' ? 'stop' : 'start')
       "
     >
-      <PowerIcon class="size-4" />{{
+      <Power class="size-4" />{{
         running ? "停止" : profile.stale === "true" ? "清理" : "启动"
       }}
     </button>
@@ -224,14 +276,15 @@ async function execute(command: string) {
           aria-label="关闭"
           @click="dialog?.close()"
         >
-          <XMarkIcon class="size-5" />
+          <X class="size-5" />
         </button>
       </header>
       <p v-if="error" role="alert" class="text-error break-all text-sm">
         {{ error }}
       </p>
       <div v-if="busy" class="flex items-center gap-3 py-5">
-        <span class="loading loading-spinner loading-sm" />正在应用，请稍候…
+        <span class="loading loading-spinner loading-sm"></span
+        >正在应用，请稍候…
       </div>
       <template v-else-if="pending">
         <p>
@@ -246,8 +299,8 @@ async function execute(command: string) {
           }}
         </p>
         <div class="grid grid-cols-2 gap-3">
-          <button class="btn" @click="pending = ''">取消</button
-          ><button class="btn btn-primary" @click="execute(pending)">
+          <button class="btn" @click="pending = ''">取消</button>
+          <button class="btn btn-primary" @click="execute(pending)">
             确认
           </button>
         </div>
@@ -273,76 +326,181 @@ async function execute(command: string) {
           v-if="section === '服务配置'"
           class="rp-fields min-h-0 overflow-y-auto text-sm"
         >
-          <label
-            >代理核心<select
-              v-model="form.core"
-              class="select select-sm"
-              @change="selectCore"
+          <section class="border-base-content/10 border p-4">
+            <div
+              class="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em]"
             >
-              <option v-for="(label, key) in cores" :key="key" :value="key">
-                {{ label }}
-              </option>
-            </select></label
-          >
-          <label class="!block"
-            >配置文件<select
-              id="rp-config"
-              v-model="form.file"
-              class="select mt-2 !w-full"
+              <Cpu class="size-4" />核心与配置
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label
+                >代理核心<select
+                  v-model="form.core"
+                  class="select select-sm"
+                  @change="selectCore"
+                >
+                  <option v-for="(label, key) in cores" :key="key" :value="key">
+                    {{ label }}
+                  </option>
+                </select></label
+              >
+              <label class="!block"
+                >配置文件<select
+                  id="rp-config"
+                  v-model="form.file"
+                  class="select mt-2 !w-full"
+                >
+                  <option v-for="file in files[form.core]?.files" :key="file">
+                    {{ file }}
+                  </option>
+                </select></label
+              >
+            </div>
+          </section>
+
+          <section class="border-base-content/10 border p-4">
+            <button
+              class="flex w-full items-center justify-between text-left font-medium"
+              type="button"
+              :aria-expanded="openSections.network"
+              aria-controls="rp-section-network"
+              @click="openSections.network = !openSections.network"
             >
-              <option v-for="file in files[form.core]?.files" :key="file">
-                {{ file }}
-              </option>
-            </select></label
-          >
-          <label
-            >网络模式<select v-model="form.mode" class="select select-sm">
-              <option v-for="mode in modes" :key="mode">{{ mode }}</option>
-            </select></label
-          >
-          <button class="btn btn-sm btn-ghost w-full justify-between" @click="hotspot?.open()">
-            Wi-Fi 热点 <span class="text-base-content/60">管理</span>
-          </button>
-          <label v-for="(label, key) in switches" :key="key"
-            >{{ label
-            }}<input
-              v-model="form[key]"
-              type="checkbox"
-              true-value="true"
-              false-value="false"
-              class="toggle toggle-primary toggle-sm"
-          /></label>
-          <label
-            >Wi-Fi 名单<select
-              v-model="form.use_wifi_list_mode"
-              class="select select-sm"
+              <span class="flex items-center gap-2"
+                ><Network class="size-4" />网络与端口</span
+              >
+              <ChevronRight
+                class="size-4 transition-transform"
+                :class="openSections.network && 'rotate-90'"
+              />
+            </button>
+            <div
+              v-show="openSections.network"
+              id="rp-section-network"
+              class="mt-4 grid gap-3 sm:grid-cols-2"
             >
-              <option value="blacklist">黑名单</option>
-              <option value="whitelist">白名单</option>
-            </select></label
-          >
-          <textarea
-            v-model="form.ssids"
-            class="textarea w-full"
-            placeholder="每行一个 Wi-Fi 名称"
-          />
-          <label
-            >TProxy 端口<input
-              v-model="form.tproxy_port"
-              class="input input-sm"
-              inputmode="numeric"
-          /></label>
-          <label
-            >Redirect 端口<input
-              v-model="form.redir_port"
-              class="input input-sm"
-              inputmode="numeric"
-          /></label>
-          <label
-            >Cron 表达式<input
-              v-model="form.interva_update"
-              class="input input-sm"
-          /></label>
+              <label
+                >网络模式<select v-model="form.mode" class="select select-sm">
+                  <option v-for="mode in modes()" :key="mode">
+                    {{ mode }}
+                  </option>
+                </select></label
+              >
+              <label
+                >IPv6 支持<input
+                  v-model="form.ipv6"
+                  type="checkbox"
+                  true-value="true"
+                  false-value="false"
+                  class="toggle toggle-primary toggle-sm"
+              /></label>
+              <label
+                >TProxy 端口<input
+                  v-model="form.tproxy_port"
+                  class="input input-sm"
+                  inputmode="numeric"
+              /></label>
+              <label
+                >Redirect 端口<input
+                  v-model="form.redir_port"
+                  class="input input-sm"
+                  inputmode="numeric"
+              /></label>
+            </div>
+          </section>
+
+          <section class="border-base-content/10 border p-4">
+            <button
+              class="flex w-full items-center justify-between text-left font-medium"
+              type="button"
+              :aria-expanded="openSections.wifi"
+              aria-controls="rp-section-wifi"
+              @click="openSections.wifi = !openSections.wifi"
+            >
+              <span class="flex items-center gap-2"
+                ><Wifi class="size-4" />Wi-Fi 自动启停</span
+              >
+              <ChevronRight
+                class="size-4 transition-transform"
+                :class="openSections.wifi && 'rotate-90'"
+              />
+            </button>
+            <div
+              v-show="openSections.wifi"
+              id="rp-section-wifi"
+              class="mt-4 flex flex-col gap-3"
+            >
+              <label v-for="(label, key) in wifiSwitches" :key="key"
+                >{{ label
+                }}<input
+                  v-model="form[key]"
+                  type="checkbox"
+                  true-value="true"
+                  false-value="false"
+                  class="toggle toggle-primary toggle-sm"
+              /></label>
+              <label
+                >Wi-Fi 名单<select
+                  v-model="form.use_wifi_list_mode"
+                  class="select select-sm"
+                >
+                  <option value="blacklist">黑名单</option>
+                  <option value="whitelist">白名单</option>
+                </select></label
+              >
+              <textarea
+                v-model="form.ssids"
+                class="textarea w-full"
+                placeholder="每行一个 Wi-Fi 名称"
+              />
+              <button
+                class="btn btn-sm btn-ghost w-full justify-between"
+                @click="hotspot?.open()"
+              >
+                <span class="flex items-center gap-2"
+                  ><Router class="size-4" />Wi-Fi 热点</span
+                ><span class="text-base-content/60">管理</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="border-base-content/10 border p-4">
+            <button
+              class="flex w-full items-center justify-between text-left font-medium"
+              type="button"
+              :aria-expanded="openSections.schedule"
+              aria-controls="rp-section-schedule"
+              @click="openSections.schedule = !openSections.schedule"
+            >
+              <span class="flex items-center gap-2"
+                ><CalendarClock class="size-4" />定时更新</span
+              >
+              <ChevronRight
+                class="size-4 transition-transform"
+                :class="openSections.schedule && 'rotate-90'"
+              />
+            </button>
+            <div
+              v-show="openSections.schedule"
+              id="rp-section-schedule"
+              class="mt-4 flex flex-col gap-3"
+            >
+              <label v-for="(label, key) in scheduleSwitches" :key="key"
+                >{{ label
+                }}<input
+                  v-model="form[key]"
+                  type="checkbox"
+                  true-value="true"
+                  false-value="false"
+                  class="toggle toggle-primary toggle-sm"
+              /></label>
+              <label
+                >Cron 表达式<input
+                  v-model="form.interva_update"
+                  class="input input-sm"
+              /></label>
+            </div>
+          </section>
         </div>
         <template v-else>
           <select v-model="filter" class="select w-full">
@@ -356,7 +514,7 @@ async function execute(command: string) {
             class="input w-full"
           />
           <div class="rp-fields min-h-0 overflow-y-auto text-sm">
-            <label v-for="p in shown" :key="p"
+            <label v-for="p in shown()" :key="p"
               ><span class="break-all">{{ p }}</span
               ><input
                 v-model="marked"
@@ -393,13 +551,20 @@ async function execute(command: string) {
 </template>
 
 <style scoped>
+.rp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 .rp-fields label {
   display: flex;
-  gap: 1rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0.7rem 0;
+  gap: 1rem;
+  padding: 0.35rem 0;
 }
+
 .rp-fields select,
 .rp-fields input:not([type="checkbox"]) {
   width: 53%;

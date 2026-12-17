@@ -61,7 +61,6 @@ import ReachabilityIndicator from '@/components/common/ReachabilityIndicator.vue
 import BackendForm from '@/components/settings/backend/BackendForm.vue'
 import LanguageSelect from '@/components/settings/general/LanguageSelect.vue'
 import { ROUTE_NAME } from '@/constant'
-import { syncSettingsFromCore } from '@/helper/auto-import-settings'
 import { useBackendReachability } from '@/composables/use-backend-reachability'
 import { describeProbeFailure } from '@/helper/connectivity'
 import { showNotification } from '@/helper/notification'
@@ -97,12 +96,6 @@ let detectController: AbortController | null = null
 const login = async (backend: SetupForm) => {
   addBackend(backend)
   await router.push({ name: ROUTE_NAME.proxies })
-
-  try {
-    await syncSettingsFromCore()
-  } catch (error) {
-    console.error('Failed to sync settings after login:', error)
-  }
 }
 
 const handleSubmit = async (setupForm: SetupForm) => {

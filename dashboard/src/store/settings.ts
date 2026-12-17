@@ -189,9 +189,6 @@ export const emoji = useStorage<EMOJIS>(
 export const customBackgroundURL = useStorage('config/custom-background-image', '')
 export const customCSS = useStorage('config/custom-css', '')
 export const dashboardTransparent = useStorage('config/dashboard-transparent', 90)
-export const autoUpgradeDashboard = useStorage('config/auto-upgrade', false)
-export const checkUpgradeCore = useStorage('config/check-upgrade-core', true)
-export const autoUpgradeCore = useStorage('config/auto-upgrade-core', false)
 export const swipeInPages = useStorage('config/swipe-in-pages', true)
 export const swipeInTabs = useStorage('config/swipe-in-tabs', false)
 export const disablePullToRefresh = useStorage('config/disable-pull-to-refresh', true)
@@ -443,3 +440,21 @@ export const settingsMenuOrder = useStorage<SETTINGS_MENU_KEY[]>(
   'config/settings-menu-order',
   DEFAULT_SETTINGS_MENU_ORDER,
 )
+
+const migrateLegacySettingsKeys = () => {
+  if (typeof window === 'undefined') return
+  const legacyPrefix = 'generalSettings.zashboardSettings.'
+  const nextPrefix = 'generalSettings.rillproxySettings.'
+  const current = hiddenSettingsItems.value
+  const migrated = Object.fromEntries(
+    Object.entries(current).map(([key, value]) => [
+      key.startsWith(legacyPrefix) ? nextPrefix + key.slice(legacyPrefix.length) : key,
+      value,
+    ]),
+  )
+  if (JSON.stringify(current) !== JSON.stringify(migrated)) {
+    hiddenSettingsItems.value = migrated
+  }
+}
+
+migrateLegacySettingsKeys()

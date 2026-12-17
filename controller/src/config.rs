@@ -91,8 +91,16 @@ impl Controller {
             "sing-box" => Some(sing),
             _ => None,
         }
-        .and_then(|path| fs::read_to_string(path).ok())
-        .and_then(|text| port(&text));
+        .and_then(|path| fs::read_to_string(path).ok());
+        let selected_file = match core.as_str() {
+            "clash" => Some(clash),
+            "sing-box" => Some(sing),
+            _ => None,
+        }
+        .and_then(|path| std::path::Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+        let dashboard_port = dashboard.as_deref().and_then(port);
         let pid = self.pid()?;
         let rss = pid
             .and_then(|id| fs::read_to_string(format!("/proc/{id}/status")).ok())
@@ -105,12 +113,12 @@ impl Controller {
                         .ok()
                 })
             });
-        println!("core={core}\nmode={mode}\nipv6={v6}\nnetwork={network}\nfilter={filter}");
+        println!("core={core}\nmode={mode}\nipv6={v6}\nnetwork={network}\nfilter={filter}\nfile={selected_file}");
         println!(
             "pid={}\nrss={}\nport={}\nstale={}",
             pid.unwrap_or(0),
             rss.unwrap_or(0),
-            dashboard.unwrap_or(0),
+            dashboard_port.unwrap_or(0),
             pid.is_none() && self.path("run/rillproxy.pid").exists()
         );
         Ok(())

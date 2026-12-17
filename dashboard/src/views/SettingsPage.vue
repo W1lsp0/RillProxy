@@ -246,7 +246,7 @@ import CtrlsBar from '@/components/common/CtrlsBar.vue'
 import SelectInput from '@/components/common/SelectInput.vue'
 import BackendSettings from '@/components/settings/backend/BackendSettings.vue'
 import ConnectionsSettings from '@/components/settings/connections/ConnectionsSettings.vue'
-import ZashboardSettings from '@/components/settings/general/ZashboardSettings.vue'
+import RillProxySettings from '@/components/settings/general/RillProxySettings.vue'
 import OverviewSettings from '@/components/settings/overview/OverviewSettings.vue'
 import ProxiesSettings from '@/components/settings/proxies/ProxiesSettings.vue'
 import SettingsCustomizationDialog from '@/components/settings/SettingsCustomizationDialog.vue'
@@ -315,7 +315,7 @@ const clearPaneAnimation = () => {
 }
 
 const categoryComponents: Record<SETTINGS_MENU_KEY, Component> = {
-  [SETTINGS_MENU_KEY.general]: ZashboardSettings,
+  [SETTINGS_MENU_KEY.general]: RillProxySettings,
   [SETTINGS_MENU_KEY.overview]: OverviewSettings,
   [SETTINGS_MENU_KEY.backend]: BackendSettings,
   [SETTINGS_MENU_KEY.proxies]: ProxiesSettings,

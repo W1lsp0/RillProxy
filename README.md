@@ -21,7 +21,7 @@
 | --- | --- |
 | 共享网络 | 通过 Wi-Fi 热点或 USB 共享接入其他设备。热点手机自身也可以使用代理。 |
 | 分流 | 按域名和 IP 决定直连或代理。可单独选择热点手机上哪些应用使用代理。 |
-| 内置面板 | 在模块内切换配置和节点、测试延迟、查看连接与日志、更新规则。面板基于 Zashboard，无需跳转浏览器。 |
+| 内置面板 | 在模块内切换配置和节点、测试延迟、查看连接与日志、更新规则。面板是 RillProxy 内置界面，无需跳转浏览器。 |
 | 节点导入 | 在配置面板直接导入 VLESS、VMess、Trojan、Shadowsocks 链接，或从文件和订阅 URL 更新完整 Clash YAML。 |
 | 自动化 | 根据 Wi-Fi 连接状态和网络名称启停服务，按计划检查规则缓存。 |
 
@@ -81,7 +81,7 @@ A tablet on your phone's hotspot can reach local devices directly while a laptop
 | --- | --- |
 | Tethering | Share the connection over Wi-Fi or USB. The host phone can also use the proxy. |
 | Routing | Route traffic by domain or IP address. Choose which apps on the host phone use the proxy. |
-| Built-in dashboard | Switch profiles and nodes, test latency, inspect connections and logs, and refresh rules in the bundled Zashboard interface. |
+| Built-in dashboard | Switch profiles and nodes, test latency, inspect connections and logs, and refresh rules in the bundled RillProxy interface. |
 | Node import | Import VLESS, VMess, Trojan and Shadowsocks links, or load a complete Clash YAML from a file or subscription URL. |
 | Automation | Start or stop the service based on Wi-Fi connectivity and network names. Schedule checks for stale rule caches. |
 
@@ -209,6 +209,6 @@ python3 tests/policy.py "rillproxy-${version}.zip"
 
 ## 来源与许可 / Credits and licenses
 
-RillProxy 基于 [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150)，采用 [GPL-3.0](LICENSE)。内置面板基于 [Zashboard 3.30.0](https://github.com/Zephyruso/zashboard/tree/a35833e)，采用 [MIT 许可](dashboard/LICENSE)。[上游文档](docs/upstream/)中的路径和命令适用于原项目。
+RillProxy 基于 [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150)，采用 [GPL-3.0](LICENSE)。内置 WebUI 保留原始 MIT 许可声明，详见 [dashboard/LICENSE](dashboard/LICENSE)。[上游文档](docs/upstream/)中的路径和命令适用于原项目。
 
-RillProxy is based on [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150) and licensed under [GPL-3.0](LICENSE). The dashboard is based on [Zashboard 3.30.0](https://github.com/Zephyruso/zashboard/tree/a35833e) under the [MIT license](dashboard/LICENSE). Paths and commands in the [archived upstream docs](docs/upstream/) apply to the original project.
+RillProxy is based on [taamarin/box_for_magisk](https://github.com/taamarin/box_for_magisk/tree/75d7150) and licensed under [GPL-3.0](LICENSE). The bundled WebUI keeps the original MIT license notice in [dashboard/LICENSE](dashboard/LICENSE). Paths and commands in the [archived upstream docs](docs/upstream/) apply to the original project.

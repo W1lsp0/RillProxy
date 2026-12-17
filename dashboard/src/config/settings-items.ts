@@ -42,16 +42,6 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     icon: ServerIcon,
     items: [
       {
-        key: `${SETTINGS_MENU_KEY.backend}.backendSwitch`,
-        label: 'backend',
-        section: 'settingsSectionCurrentBackend',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.backend}.upgradeCore`,
-        label: 'upgradeCore',
-        section: 'settingsSectionCoreOperations',
-      },
-      {
         key: `${SETTINGS_MENU_KEY.backend}.restartCore`,
         label: 'restartCore',
         section: 'settingsSectionCoreOperations',
@@ -87,24 +77,6 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         section: 'settingsSectionCoreOperations',
       },
       {
-        key: `${SETTINGS_MENU_KEY.backend}.daeConfigSources`,
-        label: 'daeConfigSources',
-        section: 'settingsSectionCoreOperations',
-        keywords: ['dae', 'config'],
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.backend}.daeRuntime`,
-        label: 'daeRuntime',
-        section: 'settingsSectionCoreOperations',
-        keywords: ['dae', 'runtime', 'log', 'suspend'],
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.backend}.daeGeoData`,
-        label: 'daeGeoData',
-        section: 'settingsSectionCoreOperations',
-        keywords: ['dae', 'geodata', 'geosite', 'geoip'],
-      },
-      {
         key: `${SETTINGS_MENU_KEY.backend}.dnsQuery`,
         label: 'DNSQuery',
         section: 'settingsSectionDiagnostics',
@@ -131,93 +103,43 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         label: 'allowLan',
         section: 'settingsSectionNetworkListening',
       },
-      {
-        key: `${SETTINGS_MENU_KEY.backend}.checkCoreUpgrade`,
-        label: 'checkCoreUpgrade',
-        section: 'settingsSectionCoreUpdates',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.backend}.autoUpgradeCore`,
-        label: 'autoUpgradeCore',
-        section: 'settingsSectionCoreUpdates',
-      },
     ],
   },
   {
     key: SETTINGS_MENU_KEY.general,
-    label: 'zashboardSettings',
+    label: 'generalSettings',
     description: 'settingsDescriptionGeneral',
     icon: HomeIcon,
     items: [
       {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.actions`,
+        key: `${SETTINGS_MENU_KEY.general}.rillproxySettings.actions`,
         label: 'actions',
         section: 'settingsSectionApplication',
         searchEntries: [
           {
-            anchorKey: `${SETTINGS_MENU_KEY.general}.zashboardSettings.actions.upgradeDashboard`,
-            label: 'upgradeDashboard',
-          },
-          {
-            anchorKey: `${SETTINGS_MENU_KEY.general}.zashboardSettings.actions`,
+            anchorKey: `${SETTINGS_MENU_KEY.general}.rillproxySettings.actions`,
             label: 'dashboardSettings',
           },
         ],
       },
       {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.autoSwitchTheme`,
+        key: `${SETTINGS_MENU_KEY.general}.rillproxySettings.autoSwitchTheme`,
         label: 'autoSwitchTheme',
         section: 'appearance',
       },
       {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.defaultTheme`,
+        key: `${SETTINGS_MENU_KEY.general}.rillproxySettings.defaultTheme`,
         label: 'defaultTheme',
         section: 'appearance',
       },
       {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.darkTheme`,
+        key: `${SETTINGS_MENU_KEY.general}.rillproxySettings.darkTheme`,
         label: 'darkTheme',
         section: 'appearance',
       },
       {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.customBackgroundURL`,
-        label: 'customBackgroundURL',
-        section: 'appearance',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.transparent`,
-        label: 'transparent',
-        section: 'appearance',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.blurIntensity`,
-        label: 'blurIntensity',
-        section: 'appearance',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.fonts`,
-        label: 'fonts',
-        section: 'appearance',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.emoji`,
-        label: 'emoji',
-        section: 'appearance',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.customCSS`,
-        label: 'customCSS',
-        section: 'appearance',
-        keywords: ['css', 'style'],
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.language`,
+        key: `${SETTINGS_MENU_KEY.general}.rillproxySettings.language`,
         label: 'language',
-        section: 'settingsSectionApplication',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.zashboardSettings.autoUpgradeDashboard`,
-        label: 'autoUpgradeDashboard',
         section: 'settingsSectionApplication',
       },
       {
@@ -228,21 +150,6 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
       {
         key: `${SETTINGS_MENU_KEY.general}.autoDisconnectIdleUDPTime`,
         label: 'autoDisconnectIdleUDPTime',
-        section: 'settingsSectionNetworkData',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.IPInfoAPI`,
-        label: 'IPInfoAPI',
-        section: 'settingsSectionNetworkData',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.geoipCountryDatabaseURL`,
-        label: 'geoipCountryDatabaseURL',
-        section: 'settingsSectionNetworkData',
-      },
-      {
-        key: `${SETTINGS_MENU_KEY.general}.geoipASNDatabaseURL`,
-        label: 'geoipASNDatabaseURL',
         section: 'settingsSectionNetworkData',
       },
       {

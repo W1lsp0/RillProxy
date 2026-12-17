@@ -24,7 +24,7 @@ build_controller i686-linux-android i686-linux-android x86
   cd dashboard
   pnpm install --frozen-lockfile --ignore-scripts
   pnpm run build:no-fonts
-  cp LICENSE ../webroot/ZASHBOARD-LICENSE.txt
+  cp LICENSE ../webroot/RILLPROXY-WEBUI-LICENSE.txt
 )
 version=$(sed -n 's/^version=//p' module.prop)
 archive="rillproxy-$version.zip"

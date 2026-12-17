@@ -15,7 +15,7 @@ fi
 
 # Help function
 help() {
-    echo -e "${CYAN}Usage: $0 {start|stop|restart|profile|rules [status|update|repair]|s <args>|i <args>|u|x|r|t <args>}${RESET}\n"
+    echo -e "${CYAN}Usage: $0 {start|stop|restart|profile|rules [status|update|repair]|s <args>|i <args>|u|r|t <args>}${RESET}\n"
     echo -e "  ${YELLOW}start${RESET}    : Start RillProxy (service and iptables)"
     echo -e "  ${YELLOW}stop${RESET}     : Stop RillProxy (iptables and service)"
     echo -e "  ${YELLOW}restart${RESET}  : Restart RillProxy and refresh rules"
@@ -24,7 +24,6 @@ help() {
     echo -e "  ${YELLOW}i <args>${RESET} : Run command to rillproxy.iptables with extra arguments"
     echo -e "  ${YELLOW}t <args>${RESET} : Run tools from rillproxy.tool with extra arguments"
     echo -e "  ${YELLOW}u${RESET}        : API to upgrade core[clash] (POST to /upgrade)"
-    echo -e "  ${YELLOW}x${RESET}        : API to upgrade Dashboard UI [clash/sing] (POST to /upgrade/ui)"
     echo -e "  ${YELLOW}r${RESET}        : API to restart RillProxy[clash] (POST to /restart)"
     echo -e "  ${YELLOW}help${RESET}     : Show this help message"
 }
@@ -56,9 +55,6 @@ case "$1" in
         ;;
     u)
         post_ui "/upgrade"
-        ;;
-    x)
-        post_ui "/upgrade/ui"
         ;;
     r)
         post_ui "/restart"

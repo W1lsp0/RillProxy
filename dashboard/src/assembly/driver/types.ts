@@ -100,12 +100,7 @@ export interface SystemDriver {
     authenticate?: boolean,
   ): Promise<ProbeResult>
   fetchVersion(): Promise<string>
-  upgradeCore(channel: 'release' | 'alpha' | 'auto'): Promise<void>
   restartCore(): Promise<void>
-  upgradeUI(): Promise<void>
-  getStorage(): Promise<Record<string, unknown>>
-  setStorage(value: Record<string, string>): Promise<void>
-  deleteStorage(): Promise<void>
 }
 
 export interface MetricsDriver {

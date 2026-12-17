@@ -756,12 +756,7 @@ export const daeDriver: Driver = {
 
       return `${engine.name} ${engine.version}`
     },
-    upgradeCore: () => unsupported('upgradeCore'),
     restartCore: () => unsupported('restartCore'),
-    upgradeUI: () => unsupported('upgradeUI'),
-    getStorage: () => unsupported('getStorage'),
-    setStorage: () => unsupported('setStorage'),
-    deleteStorage: () => unsupported('deleteStorage'),
   },
 
   metrics: {

@@ -1,3 +1,6 @@
+#### Changelog v0.5.8 - 17-12-26
+- Replace the bundled upstream dashboard with the RillProxy panel. Remove dashboard self-updates, remote preference sync and unrelated backend controls. Add a local service overview, grouped hotspot settings and compact node management entry points.
+
 #### Changelog v0.5.7 - 16-12-26
 - Keep proxy groups and rules valid when deleting or renaming nodes in the manual configuration.
 

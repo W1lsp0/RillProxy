@@ -1,7 +1,7 @@
 <template>
   <div :class="wrapperClass">
     <BackendSwitch
-      v-if="vertical"
+      v-if="vertical && !localProfile"
       compact
     />
     <button
@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import BackendSwitch from '@/components/settings/backend/BackendSwitch.vue'
+import { localProfile } from '@/module'
 import { isSidebarCollapsed } from '@/store/settings'
 import { ArrowLeftCircleIcon, ArrowRightCircleIcon } from '@heroicons/vue/24/outline'
 import { computed } from 'vue'

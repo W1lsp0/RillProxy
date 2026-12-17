@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { SignalIcon, XMarkIcon } from "@heroicons/vue/24/outline";
+import { Radio, X } from "@lucide/vue";
 import { run } from "./module";
+import { hotspotState } from "./module-controls";
 
 const dialog = ref<HTMLDialogElement>();
-const state = ref("unknown");
 const busy = ref(false);
 const error = ref("");
 let retry: number | undefined;
@@ -15,12 +15,14 @@ async function update(action: "status" | "on" | "off") {
   busy.value = true;
   error.value = "";
   try {
-    state.value = (await run("hotspot " + action)).trim();
-    if (state.value === "changing" && dialog.value?.open)
+    hotspotState.value = (await run("hotspot " + action)).trim();
+    if (hotspotState.value === "changing" && dialog.value?.open) {
       retry = window.setTimeout(refresh, 1500);
-    if (action !== "status" && state.value === action) dialog.value?.close();
+    }
+    if (action !== "status" && hotspotState.value === action)
+      dialog.value?.close();
   } catch (e) {
-    state.value = "unknown";
+    hotspotState.value = "unknown";
     error.value = e instanceof Error ? e.message : String(e);
   } finally {
     busy.value = false;
@@ -48,19 +50,21 @@ onBeforeUnmount(() => {
   <button
     id="rp-hotspot"
     class="btn btn-sm gap-1 px-2"
-    :class="state === 'on' ? 'btn-neutral' : 'btn-ghost'"
-    :aria-pressed="state === 'on'"
+    :class="hotspotState === 'on' ? 'btn-neutral' : 'btn-ghost'"
+    :aria-pressed="hotspotState === 'on'"
     aria-haspopup="dialog"
     @click="open"
   >
-    <SignalIcon class="size-4" />热点
+    <Radio class="size-4" />热点
   </button>
   <dialog
     ref="dialog"
     class="modal modal-bottom sm:modal-middle"
     aria-labelledby="hotspot-title"
   >
-    <div class="modal-box flex flex-col gap-6 p-6">
+    <div
+      class="modal-box flex flex-col gap-6 border border-base-content/10 p-6"
+    >
       <header class="flex items-center justify-between">
         <h2 id="hotspot-title" class="font-semibold">Wi-Fi 热点</h2>
         <button
@@ -68,32 +72,38 @@ onBeforeUnmount(() => {
           aria-label="关闭"
           @click="dialog?.close()"
         >
-          <XMarkIcon class="size-5" />
+          <X class="size-5" />
         </button>
       </header>
-      <p v-if="error" role="alert" class="text-sm">{{ error }}</p>
+      <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
       <p v-else class="text-base-content/70 text-sm" role="status">
         {{
-          busy || state === "changing"
+          busy || hotspotState === "changing"
             ? "正在同步系统热点状态…"
-            : state === "on"
+            : hotspotState === "on"
               ? "热点已开启。关闭后，连接此热点的设备将断网。"
               : "使用手机系统保存的热点名称和密码。共享网络可能消耗移动数据。"
         }}
       </p>
       <button
         class="btn btn-neutral"
-        :disabled="busy || state === 'changing'"
+        :disabled="busy || hotspotState === 'changing'"
         @click="
-          update(state === 'on' ? 'off' : state === 'off' ? 'on' : 'status')
+          update(
+            hotspotState === 'on'
+              ? 'off'
+              : hotspotState === 'off'
+                ? 'on'
+                : 'status',
+          )
         "
       >
         {{
-          busy || state === "changing"
+          busy || hotspotState === "changing"
             ? "请稍候…"
-            : state === "on"
+            : hotspotState === "on"
               ? "关闭热点"
-              : state === "off"
+              : hotspotState === "off"
                 ? "开启热点"
                 : "重试"
         }}

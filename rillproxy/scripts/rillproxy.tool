@@ -835,64 +835,13 @@ xkernel() {
   chmod 0755 ${bin_path}
 }
 
-# Check and update yacd
+# The WebUI is bundled with RillProxy releases. Keep this command as a
+# compatibility no-op so older scheduled jobs do not replace it with an
+# unrelated upstream dashboard.
 upxui() {
   # su -c /data/adb/rillproxy/scripts/rillproxy.tool upxui
-  xdashboard="${bin_name}/dashboard"
-  if [[ "${bin_name}" == @(clash|sing-box) ]]; then
-    file_dashboard="${rillproxy_dir}/${xdashboard}.zip"
-    url="https://github.com/Zephyruso/zashboard/archive/gh-pages.zip"
-    if [ "$use_ghproxy" == true ]; then
-      url="${url_ghproxy}/${url}"
-    fi
-    dir_name="zashboard-gh-pages"
-    log Debug "Download ${url}"
-
-    if which curl >/dev/null; then
-      rev2="curl -L --progress-bar ${url} -o"
-    else
-      rev2="busybox wget ${url} -O"
-    fi
-
-    if $rev2 "${file_dashboard}" >/dev/null; then
-      log Info "Dashboard file downloaded: ${file_dashboard}"
-    
-      if [ ! -d "${rillproxy_dir}/${xdashboard}" ]; then
-        log Info "Dashboard folder not exist, creating it"
-        mkdir "${rillproxy_dir}/${xdashboard}"
-      else
-        log Info "Dashboard folder exists, cleaning old files"
-        rm -rf "${rillproxy_dir}/${xdashboard}/"*
-      fi
-    
-      if command -v unzip >/dev/null; then
-        unzip_command="unzip"
-        log Info "Using system unzip"
-      else
-        unzip_command="busybox unzip"
-        log Info "Using busybox unzip"
-      fi
-    
-      log Info "Extracting dashboard from ${file_dashboard}..."
-      "${unzip_command}" -o "${file_dashboard}" "${dir_name}/*" -d "${rillproxy_dir}/${xdashboard}" >/dev/null
-    
-      log Info "Moving extracted files to ${rillproxy_dir}/${xdashboard}/"
-      mv -f "${rillproxy_dir}/${xdashboard}/$dir_name"/* "${rillproxy_dir}/${xdashboard}/"
-    
-      log Info "Cleaning up temporary files"
-      rm -f "${file_dashboard}"
-      rm -rf "${rillproxy_dir}/${xdashboard}/${dir_name}"
-    
-      log Info "Dashboard update completed successfully"
-    else
-      log Error "Failed to download dashboard"
-      return 1
-    fi
-    return 0
-  else
-    log Debug "${bin_name} does not support dashboards"
-    return 1
-  fi
+  log Info "RillProxy WebUI is bundled with the module and updates with a release"
+  return 0
 }
 
 cgroup_blkio() {
@@ -1176,7 +1125,7 @@ case "$1" in
     echo "  geox        - Update GeoX database, then reload if running"
     echo "  subs        - Update subscription (only for clash), then reload if running"
     echo "  upkernel    - Update kernel-related components"
-    echo "  upxui       - Update XUI panel"
+    echo "  upxui       - Compatibility no-op; WebUI updates with the module"
     echo "  upyq        - Update yq binary"
     echo "  upcurl      - Update curl binary"
     echo "  reload      - Reload running service configuration"
