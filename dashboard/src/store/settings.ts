@@ -1,5 +1,4 @@
 import { useStorage } from '@/composables/use-storage'
-import { DEFAULT_SETTINGS_MENU_ORDER } from '@/config/settings-items'
 import {
   ALL_THEME,
   CONNECTION_DISPLAY_STYLE,
@@ -20,7 +19,6 @@ import {
   PROXY_PREVIEW_TYPE,
   PROXY_SEARCH_MODE,
   PROXY_SORT_TYPE,
-  SETTINGS_MENU_KEY,
   SPEEDTEST_MODE,
   TABLE_SIZE,
   TABLE_WIDTH_MODE,
@@ -436,25 +434,7 @@ export const hiddenSettingsItems = useStorage<Record<string, boolean>>(
   {},
 )
 
-export const settingsMenuOrder = useStorage<SETTINGS_MENU_KEY[]>(
-  'config/settings-menu-order',
-  DEFAULT_SETTINGS_MENU_ORDER,
-)
-
-const migrateLegacySettingsKeys = () => {
-  if (typeof window === 'undefined') return
-  const legacyPrefix = 'generalSettings.zashboardSettings.'
-  const nextPrefix = 'generalSettings.rillproxySettings.'
-  const current = hiddenSettingsItems.value
-  const migrated = Object.fromEntries(
-    Object.entries(current).map(([key, value]) => [
-      key.startsWith(legacyPrefix) ? nextPrefix + key.slice(legacyPrefix.length) : key,
-      value,
-    ]),
-  )
-  if (JSON.stringify(current) !== JSON.stringify(migrated)) {
-    hiddenSettingsItems.value = migrated
-  }
+// RillProxy uses a fixed settings schema. Clear hidden legacy entries so an old panel preference cannot hide controls.
+if (typeof window !== 'undefined' && Object.keys(hiddenSettingsItems.value).length) {
+  hiddenSettingsItems.value = {}
 }
-
-migrateLegacySettingsKeys()

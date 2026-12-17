@@ -13,7 +13,7 @@ import { BACKEND_ITEM_KEYS } from '@/config/settings-items'
 import { showConfirmDialog } from '@/helper/confirm-dialog'
 import { notifyActionPending, showNotification } from '@/helper/notification'
 import { notifyRequestError } from '@/helper/request-error'
-import { isSettingHidden } from '@/helper/settings'
+import { isSettingVisible } from '@/helper/settings'
 import { i18n } from '@/i18n'
 import { activeBackend } from '@/store/setup'
 import {
@@ -193,5 +193,5 @@ export const backendActions = computed<BackendAction[]>(() => {
 })
 
 export const menuBackendActions = computed(() =>
-  backendActions.value.filter((action) => !isSettingHidden(action.key)),
+  backendActions.value.filter((action) => isSettingVisible(action.key)),
 )

@@ -51,7 +51,6 @@
             !showMobileIndex && 'absolute! top-full right-2 left-2 mt-1',
           ]"
           @select="openSetting"
-          @customize="customizationOpen = true"
         />
 
         <button
@@ -72,14 +71,6 @@
           @click="refreshPages"
         >
           <ArrowPathIcon class="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          class="btn btn-circle btn-ghost btn-sm shrink-0"
-          :title="$t('customizeSettingsPage')"
-          @click="customizationOpen = true"
-        >
-          <AdjustmentsHorizontalIcon class="h-4 w-4" />
         </button>
       </div>
     </CtrlsBar>
@@ -160,7 +151,6 @@
         <SettingsSearch
           class="mb-3"
           @select="openSetting"
-          @customize="customizationOpen = true"
         />
 
         <NavMenu
@@ -172,14 +162,6 @@
         />
 
         <div class="mt-3 flex gap-2">
-          <button
-            type="button"
-            class="btn btn-sm flex-1"
-            @click="customizationOpen = true"
-          >
-            <AdjustmentsHorizontalIcon class="h-4 w-4" />
-            {{ $t('customize') }}
-          </button>
           <button
             v-if="isPWA"
             type="button"
@@ -235,7 +217,6 @@
       </main>
     </div>
 
-    <SettingsCustomizationDialog v-model="customizationOpen" />
   </div>
 </template>
 
@@ -249,7 +230,6 @@ import ConnectionsSettings from '@/components/settings/connections/ConnectionsSe
 import RillProxySettings from '@/components/settings/general/RillProxySettings.vue'
 import OverviewSettings from '@/components/settings/overview/OverviewSettings.vue'
 import ProxiesSettings from '@/components/settings/proxies/ProxiesSettings.vue'
-import SettingsCustomizationDialog from '@/components/settings/SettingsCustomizationDialog.vue'
 import SettingsSearch from '@/components/settings/SettingsSearch.vue'
 import type { ReachabilityStatus } from '@/composables/use-backend-reachability'
 import NavMenu, { type NavMenuItem } from '@/components/common/NavMenu.vue'
@@ -262,7 +242,6 @@ import { SETTINGS_MENU_KEY } from '@/constant'
 import { getLabelFromBackend, isMiddleScreen, isPWA } from '@/helper/utils'
 import { activeBackend, activeUuid } from '@/store/setup'
 import {
-  AdjustmentsHorizontalIcon,
   ArrowPathIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -300,7 +279,6 @@ const connectionStatus = computed<ReachabilityStatus>(() => {
   return 'checking'
 })
 
-const customizationOpen = ref(false)
 const mobileSearchOpen = ref(false)
 const showSideNavigation = computed(() => !isMiddleScreen.value && width.value >= 900)
 const {

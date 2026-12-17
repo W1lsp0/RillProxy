@@ -78,21 +78,8 @@
             </button>
           </template>
 
-          <button
-            v-if="hiddenResults.length"
-            type="button"
-            class="hover:bg-base-200 text-base-content/65 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm"
-            @click="openCustomization"
-          >
-            <EyeSlashIcon class="h-4 w-4 shrink-0" />
-            <span class="flex-1">{{
-              $t('hiddenSearchResults', { count: hiddenResults.length })
-            }}</span>
-            <ChevronRightIcon class="h-4 w-4 shrink-0 opacity-30" />
-          </button>
-
           <div
-            v-if="!visibleResults.length && !hiddenResults.length"
+            v-if="!visibleResults.length"
             class="text-base-content/45 px-3 py-6 text-center text-sm"
           >
             {{ $t('noSettingsFound') }}
@@ -104,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import { isSettingHidden, isSettingRendered } from '@/helper/settings'
+import { isSettingRendered } from '@/helper/settings'
 import {
   SETTINGS_CATEGORIES,
   SETTINGS_MENU_LABELS,
@@ -114,7 +101,6 @@ import {
 import { SETTINGS_MENU_KEY } from '@/constant'
 import {
   ChevronRightIcon,
-  EyeSlashIcon,
   MagnifyingGlassIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
@@ -131,7 +117,6 @@ type SearchResult = {
 
 const emit = defineEmits<{
   (event: 'select', category: SETTINGS_MENU_KEY, settingKey: string): void
-  (event: 'customize'): void
 }>()
 
 const { t } = useI18n()
@@ -167,15 +152,10 @@ const matches = computed<SearchResult[]>(() => {
   )
 })
 
-const hiddenResults = computed(() =>
-  matches.value.filter(
-    ({ category, item }) => isSettingHidden(category.key) || isSettingHidden(item.key),
-  ),
-)
 const visibleResults = computed(() =>
   matches.value.filter(
     ({ category, item, anchorKey }) =>
-      !isSettingHidden(category.key) && !isSettingHidden(item.key) && isSettingRendered(anchorKey),
+      isSettingRendered(anchorKey),
   ),
 )
 const close = () => {
@@ -197,10 +177,6 @@ const optionId = (index: number) => `${listboxId}-option-${index}`
 const select = (category: SETTINGS_MENU_KEY, settingKey: string) => {
   emit('select', category, settingKey)
   query.value = ''
-  close()
-}
-const openCustomization = () => {
-  emit('customize')
   close()
 }
 const handleInputBlur = (event: FocusEvent) => {
@@ -244,7 +220,7 @@ const handleInputKeydown = (event: KeyboardEvent) => {
   }
 }
 
-watch([visibleResults, hiddenResults], ([results]) => {
+watch(visibleResults, (results) => {
   activeIndex.value = results.length ? 0 : -1
   if (showResults.value) nextTick(updatePosition)
 })
