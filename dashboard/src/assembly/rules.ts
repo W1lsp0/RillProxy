@@ -5,11 +5,24 @@ import { driver } from './driver'
 export const rules = ref<Rule[]>([])
 export const ruleProviderList = ref<RuleProvider[]>([])
 
-export const fetchRules = async () => {
-  const payload = await driver().rules.fetch()
+let pendingFetch: Promise<void> | undefined
 
-  rules.value = payload.rules
-  ruleProviderList.value = payload.providers
+export const fetchRules = () => {
+  if (pendingFetch) return pendingFetch
+
+  const request = driver()
+    .rules.fetch()
+    .then((payload) => {
+      rules.value = payload.rules
+      ruleProviderList.value = payload.providers
+    })
+
+  const tracked = request.finally(() => {
+    if (pendingFetch === tracked) pendingFetch = undefined
+  })
+
+  pendingFetch = tracked
+  return tracked
 }
 
 export const toggleRuleDisabled = (rule: Rule, disabled: boolean) =>
