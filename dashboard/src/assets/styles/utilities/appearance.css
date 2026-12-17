@@ -112,3 +112,17 @@
     backdrop-filter: var(--app-glass, none);
   }
 }
+
+/* Blur layers are expensive on low-power touch devices. Keep the solid
+   surfaces and borders, while removing only the compositor work on mobile. */
+@media (max-width: 768px) and (pointer: coarse) {
+  .overlay-glass,
+  .backdrop-blur,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

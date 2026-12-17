@@ -34,16 +34,6 @@ const UpdateConfigModal = defineAsyncComponent(
   () => import('./components/settings/backend/UpdateConfigModal.vue'),
 )
 
-// Connection history subscribes to every closed connection and loads several
-// IndexedDB stores. Defer that non-critical work until the first idle window,
-// while still initializing it automatically for the history cards.
-const loadConnectionHistory = () => import('./store/conn-history')
-if ('requestIdleCallback' in window) {
-  window.requestIdleCallback(() => void loadConnectionHistory(), { timeout: 2500 })
-} else {
-  setTimeout(() => void loadConnectionHistory(), 1200)
-}
-
 const app = ref<HTMLElement>()
 const toast = ref<HTMLElement>()
 
