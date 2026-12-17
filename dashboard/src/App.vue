@@ -15,6 +15,10 @@ import { backgroundImage } from './helper/indexeddb'
 import { initNotification } from './helper/notification'
 import { emoji, font, theme } from './store/settings'
 
+// Keep connection history active globally, but fetch its IndexedDB and
+// aggregation code outside the initial application chunk.
+void import('./store/conn-history')
+
 // Browser-only backend controls are not part of the module runtime. Keep them
 // out of the initial module bundle and load them only when that mode is active.
 const BackendConnectionError = defineAsyncComponent(
@@ -29,6 +33,16 @@ const BackendManager = defineAsyncComponent(
 const UpdateConfigModal = defineAsyncComponent(
   () => import('./components/settings/backend/UpdateConfigModal.vue'),
 )
+
+// Connection history subscribes to every closed connection and loads several
+// IndexedDB stores. Defer that non-critical work until the first idle window,
+// while still initializing it automatically for the history cards.
+const loadConnectionHistory = () => import('./store/conn-history')
+if ('requestIdleCallback' in window) {
+  window.requestIdleCallback(() => void loadConnectionHistory(), { timeout: 2500 })
+} else {
+  setTimeout(() => void loadConnectionHistory(), 1200)
+}
 
 const app = ref<HTMLElement>()
 const toast = ref<HTMLElement>()
