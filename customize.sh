@@ -35,9 +35,12 @@ has_clash_profile() {
   for profile in "$profile_dir"/*.yaml "$profile_dir"/*.yml; do
     [ -f "$profile" ] || continue
     case "$(basename "$profile")" in
-      config.yaml|config_docs.yaml) continue ;;
+      config_docs.yaml) continue ;;
     esac
-    if grep -q '^rules:' "$profile" && grep -q '^proxy-groups:' "$profile"; then
+    # A user's profile may use a different structure or omit the bundled
+    # routing sections. A non-empty YAML file is still user data and must be
+    # included in upgrade recovery.
+    if [ -s "$profile" ]; then
       return 0
     fi
   done
