@@ -128,6 +128,27 @@ const parseTrojan = (raw: string, index: number): ImportedProxy => {
   return proxy;
 };
 
+const parseHysteria2 = (raw: string, index: number): ImportedProxy => {
+  // Some Android clipboard tools escape the colon after an IPv6 bracket.
+  const url = new URL(raw.replace(/\\:(?=\d)/g, ":"));
+  const query = parseQuery(url);
+  const password = decodeURIComponent(url.username || url.pathname.slice(1));
+  if (!url.hostname || !password) throw new Error("Invalid Hysteria2 credentials");
+  const proxy: ImportedProxy = {
+    name: safeName(decodeURIComponent(url.hash.slice(1)), `Imported-${index}`),
+    type: "hysteria2",
+    server: url.hostname.replace(/^\[|\]$/g, ""),
+    port: Number(url.port || 443),
+    password,
+    udp: true,
+  };
+  if (query.sni) proxy.sni = query.sni;
+  if (query.insecure !== undefined) {
+    proxy["skip-cert-verify"] = query.insecure === "1" || query.insecure === "true";
+  }
+  return proxy;
+};
+
 const parseSs = (raw: string, index: number): ImportedProxy => {
   const url = new URL(raw);
   let userInfo = url.username
@@ -189,6 +210,8 @@ export const parseProxyLinks = (input: string): ImportedProxy[] => {
         proxies.push(parseVmess(link, index + 1));
       else if (lower.startsWith("trojan://"))
         proxies.push(parseTrojan(link, index + 1));
+      else if (lower.startsWith("hysteria2://") || lower.startsWith("hy2://"))
+        proxies.push(parseHysteria2(link, index + 1));
       else if (lower.startsWith("ss://"))
         proxies.push(parseSs(link, index + 1));
       else if (lower.startsWith("socks5://") || lower.startsWith("http://"))
