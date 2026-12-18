@@ -340,6 +340,15 @@ if [ -f "$MODPATH/webroot/index.html" ]; then
   cp -a "$MODPATH/webroot/." "$webui_target/" || abort "WebUI restore failed"
 fi
 
+# The backup is only needed while an upgrade can still fail. Remove completed
+# upgrade snapshots so repeated installs do not consume /data/adb storage.
+if [ "${backup_rillproxy:-false}" = "true" ]; then
+  for old_backup in /data/adb/rillproxy-backup.*; do
+    [ -d "$old_backup" ] || continue
+    rm -rf "$old_backup"
+  done
+fi
+
 # Clean up temporary files
 ui_print "— Cleaning up leftover files"
 rm -rf /data/adb/rillproxy/bin/.bin $MODPATH/rillproxy $MODPATH/rillproxyctl $MODPATH/rillproxy_service.sh
