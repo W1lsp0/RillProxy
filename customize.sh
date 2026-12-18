@@ -44,6 +44,16 @@ has_clash_profile() {
   return 1
 }
 
+stop_existing_rillproxy() {
+  if [ -x /data/adb/rillproxy/scripts/rillproxy.service ]; then
+    ui_print "— Stopping existing RillProxy service"
+    /system/bin/sh /data/adb/rillproxy/scripts/rillproxy.service stop >/dev/null 2>&1 || true
+  elif [ -x /data/adb/rillproxy/scripts/rillproxy.control ]; then
+    ui_print "— Stopping existing RillProxy core"
+    /data/adb/rillproxy/scripts/rillproxy.control stop >/dev/null 2>&1 || true
+  fi
+}
+
 # Set up service directory and clean old installations
 mkdir -p "${service_dir}"
 
@@ -62,6 +72,10 @@ mv "$MODPATH/payload/$ARCH" "$MODPATH/rillproxy/scripts/rillproxy.control" || ab
 mv "$MODPATH/payload/hotspot.dex" "$MODPATH/rillproxy/hotspot.dex" || abort "Hotspot helper missing"
 rm -rf "$MODPATH/payload"
 if [ -d "/data/adb/rillproxy" ]; then
+  # Stop the old controller before copying its replacement. Android keeps an
+  # executing binary open, which can otherwise make an overwrite install fail
+  # with "Text file busy" and leave the module half-updated.
+  stop_existing_rillproxy
   ui_print "— Backup existing rillproxy data"
   temp_bak=$(mktemp -d "/data/adb/rillproxy-backup.XXXXXXXXXX") || abort "Backup failed"
   temp_dir="${temp_bak}"
