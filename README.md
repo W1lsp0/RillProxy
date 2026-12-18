@@ -116,6 +116,16 @@ V2Ray links imported from the dashboard and node edits are written directly to t
 
 The shared policy routes local networks, mainland Chinese sites and selected Apple and Microsoft CDNs directly. Google, domains on the overseas proxy list and unmatched traffic use `PROXY`. See the [policy file](rillproxy/policies/hotspot.yaml) for rule order and exceptions.
 
+启用共享热点策略后，RillProxy 会把本地 Clash 配置和订阅缓存中的节点服务器地址自动加入 `DIRECT`。这项“节点服务器直连”主要用于接入热点的手机自己开启 VPN 时，避免 VPN 外层连接再次经过热点代理。VPN 隧道内部的流量仍由接入设备自己的规则处理。RillProxy 自身连接节点已经有本机直连豁免，显式配置的 `dialer-proxy` 链也不会被改动。
+
+When the shared hotspot policy is enabled, RillProxy also adds direct rules for
+the server addresses in local Clash profiles and subscription caches. This is
+the **node server direct** path. It is intended for a downstream phone that
+runs its own VPN, so that the VPN server connection is not wrapped in a
+second proxy by the hotspot. The downstream VPN's inner traffic still follows
+its own routing. RillProxy's own node connections already bypass the local
+transparent rules, and explicit `dialer-proxy` chains are left unchanged.
+
 Mihomo checks eight rule sets every 24 hours. With scheduled tasks enabled, RillProxy also checks the cache at 17 minutes past each hour and retries missing, empty or 36-hour-old entries. The first download requires access to the rule sources. Use **Rules** for manual updates and `run/rules.log` for the latest scheduled check.
 
 <details>
