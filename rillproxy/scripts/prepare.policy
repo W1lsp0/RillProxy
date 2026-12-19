@@ -7,49 +7,20 @@ dest="$2"
 [ -f "$source_file" ] && [ "$source_file" != "$dest" ] || exit 1
 umask 077
 tmp=$(mktemp "$base/run/policy.XXXXXX")
-node_rules=$(mktemp "$base/run/node-rules.XXXXXX")
-trap 'rm -f "$tmp" "$node_rules" "$node_rules.sorted" "$node_rules.yaml"' EXIT
+trap 'rm -f "$tmp"' EXIT
 export POLICY="$base/policies/hotspot.yaml"
-find "$base/clash" -type f \( -name '*.yaml' -o -name '*.yml' \) -print |
-while IFS= read -r profile; do
-    [ "$(basename "$profile")" = config_docs.yaml ] && continue
-    "$base/bin/yq" -r '.proxies[]?.server // ""' "$profile" 2>/dev/null || true
-done | while IFS= read -r endpoint; do
-  [ -n "$endpoint" ] || continue
-  case "$endpoint" in
-    *[[:space:],\'\"]*) continue ;;
-    *:*)
-      ipv6=${endpoint#[}
-      ipv6=${ipv6%]}
-      printf 'IP-CIDR6,%s/128,DIRECT,no-resolve\n' "$ipv6"
-      ;;
-    *.*)
-      if busybox grep -Eq '^[0-9]+(\.[0-9]+){3}$' <<EOF
-$endpoint
-EOF
-      then
-        printf 'IP-CIDR,%s/32,DIRECT,no-resolve\n' "$endpoint"
-      else
-        printf 'DOMAIN,%s,DIRECT\n' "$endpoint"
-      fi
-      ;;
-    *) printf 'DOMAIN,%s,DIRECT\n' "$endpoint" ;;
-  esac
-done | busybox sort -u >"$node_rules"
-if [ -s "$node_rules" ]; then
-  sed 's/^/- /' "$node_rules" >"$node_rules.yaml"
-else
-  printf '%s\n' '[]' >"$node_rules.yaml"
-fi
-export NODE_RULES="$node_rules.yaml"
+# Seed literal endpoints and still-valid DNS answers without waiting for the
+# network. The controller refreshes this file while the shared policy runs.
+"$base/scripts/rillproxy.control" endpoints
 "$base/bin/yq" '
   load(strenv(POLICY)) as $p |
-  load(strenv(NODE_RULES)) as $node_rules |
   .dns = $p.dns |
   .sniffer = $p.sniffer |
   .profile = $p.profile |
-  .rules = (($node_rules // []) + $p.rules) |
+  .rules = (["RULE-SET,rillproxy-endpoints,DIRECT,no-resolve"] + $p.rules) |
   .rule-providers = $p.rule-providers |
+  .rule-providers.rillproxy-endpoints = {"type": "file", "behavior": "classical",
+    "format": "text", "path": "./ruleset/rillproxy-endpoints.txt"} |
   .mode = "rule" |
   .allow-lan = false
 ' "$source_file" >"$tmp"

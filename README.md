@@ -56,7 +56,11 @@
 
 共享策略优先直连内网、中国大陆站点和指定的 Apple、Microsoft CDN。Google、命中境外规则的域名以及最终未匹配的流量走 `PROXY`。具体匹配顺序和例外见[策略文件](rillproxy/policies/hotspot.yaml)。
 
-Mihomo 每 24 小时检查 8 个规则集。启用定时任务后，每小时第 17 分钟会额外检查缓存，重试缺失、为空或已满 36 小时的规则集。首次使用需要能连接规则源。也可在 **规则** 页手动更新，最近一次定时检查结果保存在 `run/rules.log`。
+**接入设备也开代理时**，规则模式会优先检查本地规则集 `rillproxy-endpoints`。服务器域名或 IP 与节点端口同时匹配的连接走 `DIRECT`。RillProxy 从本机所有 Clash YAML 配置和 YAML 订阅缓存读取节点，包括未选中的配置。它会跟踪 `hosts` 中的精确域名映射，通过 Android 系统解析 IPv4 和 IPv6，保留节点原有的 TLS 设置和 `dialer-proxy` 链。
+
+控制器每 30 秒检查一次文件变更，约每两分钟刷新一次 DNS，轮换的旧地址保留最多 15 分钟。无需启用定时任务。删除节点后，对应的端口规则会在刷新时撤销。更新对新建连接生效。接入设备若使用尚未收录的地址，仍可能走原代理。其他服务若共用同一 IP 和端口，也可能直连。可在**连接**页核对命中的规则集 `rillproxy-endpoints` 和出口 `DIRECT`。
+
+Mihomo 每 24 小时检查 8 个远程规则集。启用定时任务后，每小时第 17 分钟会额外检查缓存，重试缺失、为空或已满 36 小时的规则集。首次使用需要能连接规则源。也可在 **规则** 页手动更新，最近一次定时检查结果保存在 `run/rules.log`。
 
 <details>
 <summary>转发原理、兼容性与排障</summary>
@@ -116,17 +120,11 @@ V2Ray links imported from the dashboard and node edits are written directly to t
 
 The shared policy routes local networks, mainland Chinese sites and selected Apple and Microsoft CDNs directly. Google, domains on the overseas proxy list and unmatched traffic use `PROXY`. See the [policy file](rillproxy/policies/hotspot.yaml) for rule order and exceptions.
 
-启用共享热点策略后，RillProxy 会把本地 Clash 配置和订阅缓存中的节点服务器地址自动加入 `DIRECT`。这项“节点服务器直连”主要用于接入热点的手机自己开启 VPN 时，避免 VPN 外层连接再次经过热点代理。VPN 隧道内部的流量仍由接入设备自己的规则处理。RillProxy 自身连接节点已经有本机直连豁免，显式配置的 `dialer-proxy` 链也不会被改动。
+**Clients running a second proxy.** In rule mode, the local `rillproxy-endpoints` rule set sends connections matching a known server **and its port** through `DIRECT`. RillProxy reads nodes from all local Clash YAML profiles and YAML provider caches, including inactive profiles. It follows exact `hosts` aliases and uses the Android resolver for IPv4 and IPv6. It leaves node definitions, TLS server names and explicit `dialer-proxy` chains alone.
 
-When the shared hotspot policy is enabled, RillProxy also adds direct rules for
-the server addresses in local Clash profiles and subscription caches. This is
-the **node server direct** path. It is intended for a downstream phone that
-runs its own VPN, so that the VPN server connection is not wrapped in a
-second proxy by the hotspot. The downstream VPN's inner traffic still follows
-its own routing. RillProxy's own node connections already bypass the local
-transparent rules, and explicit `dialer-proxy` chains are left unchanged.
+The controller checks files every 30 seconds, refreshes DNS about every two minutes and keeps previous answers for up to 15 minutes to cover address rotation. This works without cron. Removed nodes lose their port rules on refresh. New connections use the updated rules. Clients using an unknown address can still hit the regular proxy rules. Unrelated traffic sharing the same IP and port may also go direct. Check **Connections** for `RuleSet / rillproxy-endpoints` and `DIRECT`.
 
-Mihomo checks eight rule sets every 24 hours. With scheduled tasks enabled, RillProxy also checks the cache at 17 minutes past each hour and retries missing, empty or 36-hour-old entries. The first download requires access to the rule sources. Use **Rules** for manual updates and `run/rules.log` for the latest scheduled check.
+Mihomo checks eight remote rule sets every 24 hours. With scheduled tasks enabled, RillProxy also checks the cache at 17 minutes past each hour and retries missing, empty or 36-hour-old entries. The first download requires access to the rule sources. Use **Rules** for manual updates and `run/rules.log` for the latest scheduled check.
 
 <details>
 <summary>Packet routing, compatibility and troubleshooting</summary>
@@ -204,6 +202,7 @@ cargo test --manifest-path controller/Cargo.toml --locked
 ./build.sh
 version=$(sed -n 's/^version=//p' module.prop)
 python3 tests/policy.py "rillproxy-${version}.zip"
+python3 tests/endpoints.py /path/to/mihomo /path/to/yq
 ```
 
 | 目录 / Directory | 内容 / Contents |

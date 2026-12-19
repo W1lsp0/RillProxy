@@ -1,6 +1,7 @@
 mod addresses;
 mod apps;
 mod config;
+mod endpoints;
 mod network;
 mod panel;
 mod preferences;
@@ -165,6 +166,9 @@ impl Controller {
 
     fn serve_import(&self) -> Result<()> {
         let listener = TcpListener::bind("127.0.0.1:9091")?;
+        if self.path("run/hotspot.yaml").is_file() {
+            self.watch_endpoints()?;
+        }
         for stream in listener.incoming() {
             if let Ok(stream) = stream {
                 let _ = self.handle_import(stream);
@@ -291,6 +295,7 @@ impl Controller {
             "profile" => return self.profile(),
             "hotspot" => return self.hotspot(&args[1..]),
             "serve-import" => return self.serve_import(),
+            "endpoints" => return self.endpoints(args.get(1).map(String::as_str) == Some("refresh")),
             "options" => return self.options(),
             "rules" => return self.rules(args.get(1).map(String::as_str).unwrap_or("status")),
             "panel" => return self.panel(&preferences::payload(args)?),
