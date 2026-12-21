@@ -119,6 +119,11 @@ const path = require('node:path')
       await clickButton(name)
       await page.waitForSelector('#rp-open')
       await page.waitForTimeout(250)
+      const openDialog = page.locator('dialog[open]')
+      if (await openDialog.count()) {
+        const close = openDialog.getByRole('button', { name: '关闭', exact: true })
+        if (await close.count()) await close.click()
+      }
     }
     await dialog.getByPlaceholder('每行一个 Wi-Fi 名称').fill('Home\n客厅 Wi-Fi')
     await clickButton('保存配置')
