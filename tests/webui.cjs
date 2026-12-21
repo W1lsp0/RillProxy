@@ -112,8 +112,13 @@ const path = require('node:path')
     const dialog = page.locator('dialog[open]')
     const clickButton = (name) => dialog.getByRole('button', { name, exact: true }).click()
     const reloadAfter = async (name) => {
-      await Promise.all([page.waitForEvent('domcontentloaded'), clickButton(name)])
+      // The app uses a Vite SPA shell. A module-control action can reload the
+      // document before Playwright subscribes to DOMContentLoaded, and Chrome
+      // may keep the shell alive while async chunks finish loading. Wait for
+      // the stable app marker instead of racing a document lifecycle event.
+      await clickButton(name)
       await page.waitForSelector('#rp-open')
+      await page.waitForTimeout(250)
     }
     await dialog.getByPlaceholder('每行一个 Wi-Fi 名称').fill('Home\n客厅 Wi-Fi')
     await clickButton('保存配置')
