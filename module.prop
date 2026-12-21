@@ -1,6 +1,6 @@
 id=rillproxy
 name=RillProxy
-version=v0.5.23
+version=v0.5.24
 versionCode=20261221
 author=RillProxy contributors, based on taamarin's work
 description=Android transparent proxy controller for Mihomo, sing-box, Xray, V2Fly and Hysteria
