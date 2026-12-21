@@ -1,3 +1,6 @@
+#### Changelog v0.5.25 - 21-12-26
+- 修复 WebUI 测试在执行脚本后弹窗遮挡主界面导致的点击超时。
+
 #### Changelog v0.5.24 - 21-12-26
 - 修复 WebUI 自动化测试在 SPA 重载时等待 DOMContentLoaded 超时。
 
