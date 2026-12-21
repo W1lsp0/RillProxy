@@ -126,7 +126,10 @@ export const backendActions = computed<BackendAction[]>(() => {
     })
   }
 
-  if (can('updateConfigs')) {
+  // RillProxy's local Clash import endpoint remains writable after merging
+  // multiple profiles into config.yaml, even when Mihomo omits the optional
+  // writable capability flag from /configs.
+  if (can('updateConfigs') || activeBackend.value.type === 'clash') {
     actions.push({
       key: k.updateConfigs,
       label: 'updateConfigs',
