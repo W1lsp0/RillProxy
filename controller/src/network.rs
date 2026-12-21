@@ -99,6 +99,11 @@ impl Controller {
         }
         if desired && self.pid()?.is_none() {
             self.start()
+        } else if desired {
+            // Android can recreate the hotspot interface and discard the
+            // module's mangle/TProxy chains without stopping Mihomo. Reapply
+            // the complete forwarding setup when the network watcher fires.
+            self.run("rillproxy.iptables", "renew")
         } else if !desired && self.path("run/rillproxy.pid").exists() {
             self.stop()
         } else {
