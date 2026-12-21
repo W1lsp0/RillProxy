@@ -111,7 +111,7 @@ const path = require('node:path')
       await page.screenshot({ path: path.resolve(__dirname, '../docs/webui-preview.png') })
     const dialog = page.locator('dialog[open]')
     const clickButton = (name) => dialog.getByRole('button', { name, exact: true }).click()
-    const reloadAfter = async (name) => {
+    const reloadAfter = async (name, { close = true } = {}) => {
       // The app uses a Vite SPA shell. A module-control action can reload the
       // document before Playwright subscribes to DOMContentLoaded, and Chrome
       // may keep the shell alive while async chunks finish loading. Wait for
@@ -120,7 +120,7 @@ const path = require('node:path')
       await page.waitForSelector('#rp-open')
       await page.waitForTimeout(250)
       const openDialog = page.locator('dialog[open]')
-      if (await openDialog.count()) {
+      if (close && await openDialog.count()) {
         const close = openDialog.getByRole('button', { name: '关闭', exact: true })
         if (await close.count()) await close.click()
       }
@@ -155,10 +155,11 @@ const path = require('node:path')
     await page.emulateMedia({ colorScheme: 'dark' })
     assert(await page.evaluate(() => document.body.scrollWidth <= 320))
     await page.click('#rp-power')
-    await reloadAfter('确认')
+    await reloadAfter('确认', { close: false })
     await dialog.getByText('服务已停止').waitFor()
     assert.equal(await page.inputValue('#rp-config'), 'travel.yaml')
     assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await clickButton('Wi-Fi 热点 管理')
     await page.getByRole('button',{name:'开启热点'}).click()
     await page.waitForSelector('#rp-hotspot[aria-pressed=true]')
