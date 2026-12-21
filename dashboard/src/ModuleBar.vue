@@ -20,7 +20,7 @@ import HotspotControl from "./HotspotControl.vue";
 
 const hotspot = ref<InstanceType<typeof HotspotControl>>();
 const profile = localProfile ?? {};
-const running = Number(profile.pid) > 0;
+const running = ref(Number(profile.pid) > 0);
 const busy = ref(false);
 const error = ref(profile.error || "");
 const executionOutput = ref("");
@@ -182,6 +182,11 @@ async function execute(command: string) {
     pending.value = "";
     busy.value = false;
     await load();
+    const fresh = Object.fromEntries(
+      (await run("profile")).trim().split(/\r?\n/).map((line) => line.split("=")),
+    );
+    Object.assign(profile, fresh);
+    running.value = Number(profile.pid) > 0;
   } catch (e) {
     error.value = String(e);
     busy.value = false;
