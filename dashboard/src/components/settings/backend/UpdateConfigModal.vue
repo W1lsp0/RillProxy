@@ -207,6 +207,19 @@ const handleImportLinks = async () => {
       ]),
     );
     current.proxies = [...byName.values()];
+    const groups = Array.isArray(current["proxy-groups"])
+      ? (current["proxy-groups"] as Array<Record<string, unknown>>)
+      : [];
+    const manualGroup = groups.find((group) => group.name === "其他手动");
+    if (manualGroup && Array.isArray(manualGroup.proxies)) {
+      const names = new Set(manualGroup.proxies.map(String));
+      for (const proxy of proxies) {
+        if (!names.has(proxy.name)) {
+          manualGroup.proxies.push(proxy.name);
+          names.add(proxy.name);
+        }
+      }
+    }
     await writeActiveConfig(YAML.stringify(current));
     await restartCore();
     finish(notifyKey);

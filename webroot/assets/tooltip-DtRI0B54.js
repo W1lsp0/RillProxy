@@ -1,0 +1,1 @@
+import{t as e}from"./use-tooltip-DW861rHB.js";var{showTip:t}=e(),n=e=>{let n=e.target,{scrollWidth:r,clientWidth:i}=n;r>i&&t(e,n.innerText,{delay:[700,0],trigger:`mouseenter`,touch:[`hold`,500]})};export{n as t};

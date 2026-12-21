@@ -1,0 +1,1 @@
+import{R as e,ci as t,ri as n}from"./settings-B2UhtMsY.js";n();var r=t({});function i(e){return r.value={...r.value,[e]:(r.value[e]??0)+1},()=>{let t={...r.value},n=(t[e]??1)-1;n>0?t[e]=n:delete t[e],r.value=t}}function a(t){return!e.value[t]}export{i as n,a as t};
