@@ -1,0 +1,1 @@
+import{n as e}from"./driver-6g4JSWdB.js";var t=(t,n=1e4,r,i=!1)=>e(t).system.probe(t,n,r,i),n=(e,n=1e4)=>t(e,n).then(e=>e.ok);export{t as n,n as t};

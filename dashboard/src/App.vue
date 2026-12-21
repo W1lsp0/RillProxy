@@ -106,7 +106,7 @@ useKeyboard()
     <BackendConnectionError v-if="!localProfile" />
     <BackendManager v-if="!localProfile" />
     <UpdateConfigModal
-      v-if="!localProfile && showUpdateConfigModal"
+      v-if="showUpdateConfigModal"
       v-model="showUpdateConfigModal"
     />
     <ConfirmDialogHost />
