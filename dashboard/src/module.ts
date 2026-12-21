@@ -10,6 +10,12 @@ const bridge = (
 let seq = 0;
 
 export async function run(command: string): Promise<string> {
+  const result = await runDetailed(command);
+  if (result.code !== 0) throw Error((result.error || result.output || "模块操作失败").trim().slice(-500));
+  return result.output;
+}
+
+export async function runDetailed(command: string): Promise<{ code: number; output: string; error: string }> {
   if (!bridge?.exec) throw Error("请在模块管理器中使用");
   if (
     !/^(profile|options|apps|hotspot (?:status|on|off)|start|stop|restart|apply [0-9a-f]+|filter (?:white|black)list(?: [a-zA-Z0-9_.:]+)*)$/.test(
@@ -32,8 +38,7 @@ export async function run(command: string): Promise<string> {
     );
     Reflect.set(window, callback, (code: number, out: string, err: string) => {
       clear();
-      if (+code === 0) resolve(out);
-      else reject(Error((err || out || "模块操作失败").trim().slice(-250)));
+      resolve({ code: +code, output: out || "", error: err || "" });
     });
     try {
       bridge.exec(

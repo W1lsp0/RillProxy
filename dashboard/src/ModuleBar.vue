@@ -13,7 +13,7 @@ import {
   Wifi,
   X,
 } from "@lucide/vue";
-import { encode, localProfile, run } from "./module";
+import { encode, localProfile, run, runDetailed } from "./module";
 import { backendProbe } from "./assembly/version";
 import { activeFile, openModuleControl } from "./module-controls";
 import HotspotControl from "./HotspotControl.vue";
@@ -23,6 +23,7 @@ const profile = localProfile ?? {};
 const running = Number(profile.pid) > 0;
 const busy = ref(false);
 const error = ref(profile.error || "");
+const executionOutput = ref("");
 const dialog = ref<HTMLDialogElement>();
 const section = ref<"服务配置" | "应用分流">("服务配置");
 const openSections = reactive({ network: true, wifi: true, schedule: true });
@@ -171,9 +172,16 @@ async function execute(command: string) {
   pending.value = "";
   busy.value = true;
   error.value = "";
+  executionOutput.value = `执行：${command}\n`;
   try {
-    await run(command);
-    location.reload();
+    const result = await runDetailed(command);
+    executionOutput.value += result.output || "(无标准输出)";
+    if (result.error) executionOutput.value += `\n错误输出：\n${result.error}`;
+    if (result.code !== 0) error.value = `执行失败，返回码 ${result.code}`;
+    else executionOutput.value += "\n\n执行完成";
+    pending.value = "";
+    busy.value = false;
+    await load();
   } catch (e) {
     error.value = String(e);
     busy.value = false;
@@ -282,6 +290,7 @@ onBeforeUnmount(stopOpenControl);
       <p v-if="error" role="alert" class="text-error break-all text-sm">
         {{ error }}
       </p>
+      <pre v-if="executionOutput" class="bg-base-200 max-h-48 overflow-auto whitespace-pre-wrap rounded border p-3 font-mono text-xs">{{ executionOutput }}</pre>
       <div v-if="busy" class="flex items-center gap-3 py-5">
         <span class="loading loading-spinner loading-sm"></span
         >正在应用，请稍候…
