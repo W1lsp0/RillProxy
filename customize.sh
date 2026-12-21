@@ -185,11 +185,25 @@ find_bin() {
   handle_download() {
     local bin="$1"
     local action=""
+    local existing=""
     case "$bin" in
       yq) action="upyq" ;;
       curl) action="upcurl" ;;
       *) action="all $bin" ;;
     esac
+
+    # Overwrite upgrades run without a volume-key UI in KernelSU's command
+    # installer. Reusing the working binaries avoids waiting for getevent and
+    # prevents an upgrade from being left half-installed in modules_update.
+    if [ "$bin" = "clash" ]; then
+      [ -s "$bin_dir/bin/xclash/mihomo" ] && existing="$bin_dir/bin/xclash/mihomo"
+    else
+      [ -s "$bin_dir/bin/$bin" ] && existing="$bin_dir/bin/$bin"
+    fi
+    if [ -n "$existing" ]; then
+      ui_print "— Keeping existing $bin"
+      return 0
+    fi
 
   START_TIME=$(date +%s)
   while true; do
