@@ -189,6 +189,7 @@ async function execute(command: string) {
     running.value = Number(profile.pid) > 0;
   } catch (e) {
     error.value = String(e);
+    executionOutput.value += `\n异常：${String(e)}`;
     busy.value = false;
     if (!dialog.value?.open) dialog.value?.showModal();
   }

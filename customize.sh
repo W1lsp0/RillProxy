@@ -20,6 +20,7 @@ elif [ "$KSU" = true ] && [ "$KSU_VER_CODE" -lt 10670 ]; then
 fi
 
 service_dir="/data/adb/service.d"
+backup_rillproxy="false"
 if [ "$KSU" = "true" ]; then
   ui_print "— KernelSU version: $KSU_VER ($KSU_VER_CODE)"
   [ "$KSU_VER_CODE" -lt 10683 ] && service_dir="/data/adb/ksu/service.d"
@@ -171,7 +172,12 @@ apply_mirror() {
   done
 }
 
-apply_mirror
+# Mirror selection is only useful for a first install. An overwrite upgrade
+# must be non-interactive because KernelSU's command installer has no volume
+# key event stream. Waiting here used to leave modules_update half-installed.
+if [ "$backup_rillproxy" != "true" ]; then
+  apply_mirror
+fi
 timeout 1 getevent -cl >/dev/null
 
 find_bin() {
