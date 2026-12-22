@@ -136,6 +136,13 @@ set_perm $MODPATH/uninstall.sh 0 0 0755
 set_perm $MODPATH/system/bin/rillproxyctl 0 0 0755
 
 chmod ugo+x ${service_dir}/rillproxy_service.sh $MODPATH/uninstall.sh /data/adb/rillproxy/scripts/*
+# KernelSU's SELinux context can retain a stale label after an in-place
+# module mount. Reassert ownership and executable permissions for the live
+# controller data so network watchers can invoke renew after reboot/hotspot
+# recreation.
+chown -R root:net_admin /data/adb/rillproxy
+find /data/adb/rillproxy/scripts -type f -exec chmod 0755 {} +
+chmod 0600 /data/adb/rillproxy/settings.ini 2>/dev/null || true
 
 apply_mirror() {
   ui_print "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

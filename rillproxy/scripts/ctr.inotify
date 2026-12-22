@@ -9,4 +9,4 @@ log_target=/dev/null
 if grep -Eq "^inotify_log_enabled=[\"']?true" "$base/settings.ini" 2>/dev/null; then
   log_target="$base/run/netswitch.log"
 fi
-exec "$base/scripts/rillproxy.control" network > "$log_target" 2>&1
+exec /data/adb/rillproxy/scripts/rillproxy.control network > "$log_target" 2>&1

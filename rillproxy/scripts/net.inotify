@@ -4,4 +4,4 @@ log_target=/dev/null
 if grep -Eq "^inotify_log_enabled=[\"']?true" /data/adb/rillproxy/settings.ini 2>/dev/null; then
   log_target=/data/adb/rillproxy/run/net.log
 fi
-exec "${0%/*}/rillproxy.control" addresses > "$log_target" 2>&1
+exec /data/adb/rillproxy/scripts/rillproxy.control network > "$log_target" 2>&1
